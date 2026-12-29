@@ -494,7 +494,6 @@ function Replace-RequiredText([string]$Path, [string]$Old, [string]$New) {
 
 $pathsSource = Join-Path $root 'launcher\src-tauri\src\platform\windows\paths.rs'
 Replace-RequiredText $pathsSource 'vodka-continued.exe' 'ARMY-CORE.exe'
-Replace-RequiredText $pathsSource 'vodka.exe' 'ARMY-CORE.exe'
 
 $configSource = Join-Path $root 'launcher\src-tauri\src\config.rs'
 $configText = Get-Content -LiteralPath $configSource -Raw -Encoding UTF8
@@ -509,6 +508,7 @@ Set-Content -LiteralPath $configSource -Value $configText -Encoding UTF8
 $runtimeBuildSource = Join-Path $root 'apps\larp\build.rs'
 Replace-RequiredText $runtimeBuildSource 'vodka-continued.exe' 'ARMY-CORE.exe'
 Replace-RequiredText $runtimeBuildSource 'vodka-continued' 'ARMY-CORE'
+Replace-RequiredText $runtimeBuildSource 'VODKA by skuza and contributors' 'ARMY runtime, based on GPL-3.0-or-later components'
 
 # Keep every Rust call site, path migration, test fixture and UI translation in
 # agreement with the actual files shipped in the portable archive.
