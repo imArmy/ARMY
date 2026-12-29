@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
     private bool _gameWasDetected;
+    private bool _changingTheme;
     private readonly HashSet<int> _trackedGameProcessIds = new();
 
     public MainWindow() { InitializeComponent(); LoadSettings(); }
@@ -40,6 +41,10 @@ public partial class MainWindow : Window
     {
         RefreshPaths();
         RefreshSettingsControls();
+        _changingTheme = true;
+        ThemeBox.SelectedValue = NormalizeTheme(_settings.Theme);
+        _changingTheme = false;
+        ApplyTheme(_settings.Theme);
         SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
             ? "Компоненты запуска ещё не установлены"
             : "Компоненты запуска готовы";
@@ -1010,6 +1015,46 @@ public partial class MainWindow : Window
         WriteLog("VRAM preset selected: " + button.Tag);
     }
 
+    private static string NormalizeTheme(string? theme) =>
+        theme is "Cyber Blue" or "Sunset" or "Emerald" ? theme : "Violet Night";
+
+    private void ThemeBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_changingTheme || !IsLoaded || ThemeBox.SelectedValue is not string selected) return;
+        _settings.Theme = NormalizeTheme(selected);
+        ApplyTheme(_settings.Theme);
+        SaveSettings();
+        WriteLog("Theme changed: " + _settings.Theme);
+    }
+
+    private void ApplyTheme(string? theme)
+    {
+        var palette = NormalizeTheme(theme) switch
+        {
+            "Cyber Blue" => new[] { "#090D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#253A52", "#B8D7F2", "#EAF4FF", "#8BA7C3" },
+            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B" },
+            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B" },
+            _ => new[] { "#09090F", "#11111A", "#15141F", "#2B2838", "#9667F4", "#211D30", "#C7B1FF", "#F4F1FA", "#9690A5" }
+        };
+        SetBrushColor("AppBg", palette[0]);
+        SetBrushColor("PanelBg", palette[1]);
+        SetBrushColor("CardBg", palette[2]);
+        SetBrushColor("Line", palette[3]);
+        SetBrushColor("Accent", palette[4]);
+        SetBrushColor("InputBg", palette[5]);
+        SetBrushColor("AccentText", palette[6]);
+        SetBrushColor("TextColor", palette[7]);
+        SetBrushColor("Muted", palette[8]);
+        Background = (System.Windows.Media.Brush)Resources["AppBg"];
+        Foreground = (System.Windows.Media.Brush)Resources["TextColor"];
+    }
+
+    private void SetBrushColor(string key, string hex)
+    {
+        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        Resources[key] = new System.Windows.Media.SolidColorBrush(color);
+    }
+
     private void RefreshSettingsControls()
     {
         if (ConsoleProfileBox is null) return;
@@ -1254,6 +1299,7 @@ public partial class MainWindow : Window
         public string? SaveDirectory { get; set; }
         public string ActiveSaveProfile { get; set; } = "Основное";
         public string? RuntimeDirectory { get; set; }
+        public string Theme { get; set; } = "Violet Night";
         public string ConsoleProfile { get; set; } = "auto";
         public string ShaderPrepareMode { get; set; } = "auto";
         public int StreamBudgetMb { get; set; }
