@@ -90,7 +90,7 @@ var checks = new List<(string Name, Action Run)>
     {
         var memory = new GuestAddressSpace();
         var address = memory.Allocate(GuestAddressSpace.PageSize);
-        memory.Write(address, System.Text.Encoding.UTF8.GetBytes("ARMY Native ✓\\0"));
+        memory.Write(address, System.Text.Encoding.UTF8.GetBytes("ARMY Native ✓\0"));
         Assert(memory.ReadNullTerminatedUtf8(address, 32) == "ARMY Native ✓",
             "A valid null-terminated UTF-8 guest string should decode.");
         var missingTerminator = false;
