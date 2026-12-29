@@ -115,6 +115,19 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt32(address + 2) == 0x89ABCDEF, "UInt32 guest values must use little-endian encoding.");
         Assert(memory.ReadUInt64(address + 6) == 0x0123456789ABCDEF, "UInt64 guest values must use little-endian encoding.");
     }),
+    ("Fetch guest instructions using execute permission", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(GuestAddressSpace.PageSize);
+        memory.Write(address, new byte[] { 0x90, 0xC3 });
+        memory.Protect(address, 2, GuestMemoryAccess.Execute);
+        Assert(memory.ReadExecutable(address, 2).SequenceEqual(new byte[] { 0x90, 0xC3 }),
+            "Instruction fetch must accept executable pages.");
+        var dataReadBlocked = false;
+        try { _ = memory.Read(address, 1); }
+        catch (AccessViolationException) { dataReadBlocked = true; }
+        Assert(dataReadBlocked, "Execute-only pages must not silently permit ordinary data reads.");
+    }),
     ("Read bounded UTF-8 guest strings safely", () =>
     {
         var memory = new GuestAddressSpace();
