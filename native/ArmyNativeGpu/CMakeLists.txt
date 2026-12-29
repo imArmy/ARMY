@@ -9,3 +9,11 @@ set_target_properties(ArmyNativeGpu PROPERTIES
     OUTPUT_NAME "ArmyNativeGpu"
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES)
+
+add_executable(ArmyNativeGpuSmoke ArmyNativeGpuSmoke.cpp)
+target_compile_features(ArmyNativeGpuSmoke PRIVATE cxx_std_17)
+target_compile_definitions(ArmyNativeGpuSmoke PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(ArmyNativeGpuSmoke PRIVATE ArmyNativeGpu)
+
+enable_testing()
+add_test(NAME ArmyNativeGpu.AbiSmoke COMMAND ArmyNativeGpuSmoke)
