@@ -20,6 +20,16 @@ jobs:
           dotnet-version: 8.0.x
       - name: Restore
         run: dotnet restore ARMY.csproj
+      - name: Configure ARMY Native GPU module
+        run: cmake -S native/ArmyNativeGpu -B out/ArmyNativeGpu -A x64
+      - name: Build ARMY Native GPU module
+        run: cmake --build out/ArmyNativeGpu --config Release
+      - name: Test ARMY Native GPU ABI
+        run: ctest --test-dir out/ArmyNativeGpu -C Release --output-on-failure
+      - name: Run ARMY Native GPU smoke test details
+        run: .\\out\\ArmyNativeGpu\\Release\\ArmyNativeGpuSmoke.exe
+      - name: Test managed ARMY Native GPU interop
+        run: dotnet run --project tests/ARMY.NativeGpu.ManagedSmokeTests/ARMY.NativeGpu.ManagedSmokeTests.csproj --configuration Release
       - name: Run ARMY Core smoke tests
         run: dotnet run --project tests/ARMY.Engine.SmokeTests/ARMY.Engine.SmokeTests.csproj --configuration Release
       - name: Publish self-contained Windows x64
@@ -31,6 +41,7 @@ jobs:
           $dist = "distribution"
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item "$publish/ARMY.exe" "$dist/ARMY.exe"
+          Copy-Item "out/ArmyNativeGpu/Release/ArmyNativeGpu.dll" "$dist/ArmyNativeGpu.dll"
           Copy-Item "README_RU.txt" "$dist/README_RU.txt"
           Copy-Item "README_EN.txt" "$dist/README_EN.txt"
           Copy-Item "LICENSES.txt" "$dist/LICENSES.txt"
