@@ -33,14 +33,14 @@ ARMY does not provide the game itself. You must own and install a legitimate cop
 | **Import / replace saves** | Import a save file. If a same-named file exists, ARMY backs it up first. |
 | **Local settings** | Stores selected paths in your Windows user profile. |
 | **Diagnostic log** | Keeps a local log to help troubleshoot launcher issues. |
-| **Premium interface** | Borderless dark UI with a violet ARMY identity. |
+| **System analysis** | Detects CPU, GPU, RAM, and display resolution locally, then suggests a conservative general gaming profile. |\n| **Premium interface** | Borderless dark UI with a violet ARMY identity. |
 
 ## Planned development
 
 - Verified game/runtime compatibility detection.
 - Shader preparation and compilation only when the selected supported runtime exposes a documented workflow.
 - Save-game browser with metadata and restore points.
-- Multiple profiles and quick backup/restore.
+- Multiple profiles and quick backup/restore.\n- Game-specific performance recommendations after verified PC requirements and compatibility data become available.
 - Russian and English interface, six selectable themes.
 - Signed installer and in-app updates.
 
@@ -89,7 +89,7 @@ dotnet publish ARMY.csproj -c Release -r win-x64 --self-contained true -p:Publis
 
 GitHub Actions builds the Windows x64 artifact on every push to **main**.
 
-## Local data and privacy
+## System recommendations\n\nARMY reads hardware details from Windows locally (processor, graphics adapter, installed RAM, and primary display resolution). It uses these values to suggest a general starting profile. The analysis does not change Windows, drivers, game files, or graphics settings. Recommendations are not GTA VI-specific or a compatibility guarantee until an official PC version, requirements, and supported graphics options can be verified.\n\n## Local data and privacy
 
 ARMY stores its settings, logs, and save backups under:
 
