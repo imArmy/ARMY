@@ -41,6 +41,7 @@ public sealed class GuestPeExecutionPipeline
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(resolver);
 
+        var baselineAllocatedBytes = memory.AllocatedBytes;
         var mapping = _mapper.Map(peFile, memory, loadAddress);
         if (!mapping.Success || mapping.Image is null)
             return new(false, null, null, memory.AllocatedBytes == 0,
@@ -56,17 +57,18 @@ public sealed class GuestPeExecutionPipeline
             if (!imports.Success)
             {
                 errors.AddRange(imports.Errors);
-                return new(false, image.ImageBase, null, false, errors, mapping.Limitations);
             }
-
-            using (var thread = GuestThreadContext.Create(
-                       memory, image.EntryPoint, integerArguments, stackSize))
+            else
             {
-                execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions);
-            }
+                using (var thread = GuestThreadContext.Create(
+                           memory, image.EntryPoint, integerArguments, stackSize))
+                {
+                    execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions);
+                }
 
-            if (!execution.Success && execution.Error is not null)
-                errors.Add(execution.Error);
+                if (!execution.Success && execution.Error is not null)
+                    errors.Add(execution.Error);
+            }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
                                    OutOfMemoryException or AccessViolationException or OverflowException)
@@ -75,7 +77,7 @@ public sealed class GuestPeExecutionPipeline
         }
         finally
         {
-            cleanupSucceeded = image.Unmap() && memory.AllocatedBytes == 0;
+            cleanupSucceeded = image.Unmap() && memory.AllocatedBytes == baselineAllocatedBytes;
         }
 
         return new(execution?.Success == true, image.ImageBase, execution,
