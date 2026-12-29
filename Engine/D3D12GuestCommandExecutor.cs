@@ -36,6 +36,46 @@ public static class D3D12GuestCommandExecutor
     [DllImport(LibraryName, EntryPoint = "ArmyNative_DestroyBuffer", CallingConvention = CallingConvention.Cdecl)]
     private static extern void DestroyBuffer(IntPtr buffer);
 
+    /// <summary>
+    /// Checks upload payloads against the resources declared by a translated plan.
+    /// This runs before native allocations so malformed input cannot leave partial GPU state.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateInitialData(
+        D3D12TranslationResult plan,
+        IReadOnlyDictionary<uint, byte[]>? initialData)
+    {
+        if (plan is null || !plan.IsValid)
+            return new[] { "A valid translated command plan is required." };
+        if (initialData is null || initialData.Count == 0)
+            return Array.Empty<string>();
+
+        var sizes = new Dictionary<uint, ulong>();
+        foreach (var command in plan.Commands)
+        {
+            if (command.Kind == D3D12PlannedCommandKind.CreateBuffer)
+                sizes[command.Resource] = command.Size;
+            else if (command.Kind == D3D12PlannedCommandKind.DestroyResource)
+                sizes.Remove(command.Resource);
+        }
+
+        var errors = new List<string>();
+        foreach (var entry in initialData)
+        {
+            if (!sizes.TryGetValue(entry.Key, out var capacity))
+            {
+                errors.Add($"Initial data references resource {entry.Key}, which is not alive at the end of the command plan.");
+                continue;
+            }
+
+            if (entry.Value is null)
+                errors.Add($"Initial data for resource {entry.Key} is null.");
+            else if ((ulong)entry.Value.Length > capacity)
+                errors.Add($"Initial data for resource {entry.Key} is {entry.Value.Length} bytes, exceeding its {capacity}-byte buffer.");
+        }
+
+        return errors;
+    }
+
     public static D3D12GuestExecutionResult Execute(
         IntPtr context,
         D3D12TranslationResult plan,
@@ -48,6 +88,10 @@ public static class D3D12GuestCommandExecutor
             return Failure("Only a valid translated command plan can be executed.");
         if (plan.Commands.Count > GuestGpuCommandStream.MaximumCommands)
             return Failure("The translated command plan exceeds the command limit.");
+
+        var uploadErrors = ValidateInitialData(plan, initialData);
+        if (uploadErrors.Count > 0)
+            return new(false, Array.Empty<ulong>(), uploadErrors);
 
         var buffers = new Dictionary<uint, IntPtr>();
         var checksums = new List<ulong>();
