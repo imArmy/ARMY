@@ -1137,6 +1137,35 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rsp == initialRsp + 16,
             "RET imm16 did not pop the return address and apply the requested stack adjustment.");
     }),
+    ("Execute AMD64 indirect CALL through a guest memory slot", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var data = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-data");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(data, BitConverter.GetBytes(code + 13));
+        memory.Write(code, new byte[] { 0x48, 0xB8 });
+        memory.Write(code + 2, BitConverter.GetBytes(data));
+        memory.Write(code + 10, new byte[]
+        {
+            0xFF, 0x10, // CALL qword ptr [RAX]
+            0xC3,       // Return from caller to thread sentinel
+            0xC3        // Callee entry: RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 6);
+        Assert(result.Success && result.InstructionsExecuted == 4 &&
+               result.Context.Rip == GuestThreadContext.ReturnSentinel &&
+               result.Context.Rsp == initialRsp + sizeof(ulong),
+            "Indirect CALL [RAX] did not load a guest target and restore the nested return stack.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
