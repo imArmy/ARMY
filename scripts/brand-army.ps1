@@ -159,7 +159,7 @@ Set-Content -LiteralPath $overlayThemePath -Value $overlayTheme -Encoding UTF8
 # Replace the upstream overlay glyph with the ARMY purple helmet mark.
 $widgetsPath = Join-Path $root 'crates\\larp-overlay\\src\\widgets.rs'
 $widgets = Get-Content -LiteralPath $widgetsPath -Raw -Encoding UTF8
-$logoPattern = '(?ms)^pub fn logo\\(canvas: &mut Canvas, at: Point, size: f32\\) \\{.*?^\\}'
+$logoPattern = '(?ms)^pub fn logo\(canvas: &mut Canvas, at: Point, size: f32\) \{.*?^\}'
 $logoReplacement = @'
 pub fn logo(canvas: &mut Canvas, at: Point, size: f32) {
     if !size.is_finite() || size <= 0.0 {
