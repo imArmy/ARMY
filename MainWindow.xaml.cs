@@ -757,7 +757,7 @@ public partial class MainWindow : Window
             _settings.LogHitchDetail = HitchLogCheck.IsChecked == true;
             _settings.LogThreadCpu = ThreadCpuCheck.IsChecked == true;
             var customEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in CustomEnvironmentBox.Text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in CustomEnvironmentBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var separator = line.IndexOf('=');
                 if (separator <= 0) throw new InvalidDataException("Переменные среды указываются в формате LARP_NAME=значение.");
