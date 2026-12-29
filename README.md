@@ -19,7 +19,7 @@
 
 ## What is ARMY?
 
-ARMY is a community-made desktop launcher designed to bring your GTA VI setup, game start, and save files together in one place. Select the game executable installed on your PC, launch it from ARMY, choose your save-game directory, and manage backups and imported files without digging through Windows folders.
+ARMY is a community-made desktop launcher designed to bring your GTA VI setup, game start, and save files together in one place. Select the installed game folder; ARMY searches it for a likely game executable and launches the detected file from ARMY, choose your save-game directory, and manage backups and imported files without digging through Windows folders.
 
 ARMY does not provide the game itself. You must own and install a legitimate copy through an authorized source, and use only game files already present on your PC.
 
@@ -27,7 +27,7 @@ ARMY does not provide the game itself. You must own and install a legitimate cop
 
 | Feature | What it does |
 | --- | --- |
-| **Game path selection** | Select the actual game EXE; ARMY remembers its location. |
+| **Game path selection** | Select the game's installation folder; ARMY searches for a likely GTA executable and remembers the folder. |
 | **Launch from ARMY** | Starts the selected executable using its game directory as the working folder. |
 | **Save directory** | Choose the folder where your game stores saves and open it directly in Explorer. |
 | **Import / replace saves** | Import a save file. If a same-named file exists, ARMY backs it up first. |
@@ -63,7 +63,7 @@ No Python, Visual Studio, or separate .NET runtime is required to run the publis
 ## How to use
 
 1. Install GTA VI from an authorized source.
-2. Open ARMY and select the game's actual executable file.
+2. Open ARMY and select the main folder where the game is installed. ARMY searches inside it for a likely GTA executable.
 3. Press **Play** to start the selected executable.
 4. Open **Saves**, select the game's save directory, and use **Open folder** whenever you need it.
 5. To import a save, select its file. If a same-named file already exists, ARMY creates a timestamped backup before replacing it.
@@ -111,7 +111,7 @@ See [LEGAL.md](LEGAL.md) for additional information.
 
 ## Project status
 
-**Preview v0.2.0.** The current build can select and launch a chosen executable, remember game/save paths, open the selected save directory, and import a save file with a backup of an overwritten same-named file. It does not yet verify that the selected executable is GTA VI, discover saves automatically, compile shaders, integrate a compatibility runtime, or guarantee that a given game setup will work.
+**Preview v0.2.0.** The current build can select and remember the game installation folder, search it for a likely GTA executable, launch the detected file, and remember the save directory, open the selected save directory, and import a save file with a backup of an overwritten same-named file. It does not yet verify that the selected executable is GTA VI, discover saves automatically, compile shaders, integrate a compatibility runtime, or guarantee that a given game setup will work.
 
 ## Contributing
 
