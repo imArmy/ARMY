@@ -368,3 +368,76 @@ $overlayI18n = $overlayI18n.Replace('"显示模式：无边框"', '"Display mode
 Set-Content -LiteralPath $overlayI18nPath -Value $overlayI18n -Encoding UTF8
 
 Write-Host "Generated $($ruEntries.Count) Russian in-game overlay translations."
+
+
+# Brand the HTML document title and first-paint splash (these are outside src/*.ts).
+$indexPath = Join-Path $root 'launcher\index.html'
+$index = Get-Content -LiteralPath $indexPath -Raw -Encoding UTF8
+$index = $index.Replace('<title>Vodka Continued</title>', '<title>ARMY</title>')
+$index = $index.Replace('alt="Vodka Continued"', 'alt="ARMY"')
+$index = $index.Replace('>Vodka Continued</span>', '>ARMY</span>')
+$index = $index.Replace('>VODKA</span>', '>ARMY</span>')
+Set-Content -LiteralPath $indexPath -Value $index -Encoding UTF8
+
+# Four VRAM-targeted graphics profiles. Values are existing supported controls;
+# the separate live VRAM estimator still checks the complete configuration.
+$graphicsPath = Join-Path $root 'launcher\src\graphics-presets.ts'
+$graphics = Get-Content -LiteralPath $graphicsPath -Raw -Encoding UTF8
+$profileStart = $graphics.IndexOf('const profiles = [')
+$profileMarker = $graphics.IndexOf('// Detail overrides adapted', $profileStart)
+$profileEnd = $graphics.LastIndexOf(']', $profileMarker)
+if ($profileStart -lt 0 -or $profileMarker -lt 0 -or $profileEnd -lt $profileStart) { throw 'Could not locate graphics profile list.' }
+$armyProfiles = @'
+const profiles = [
+  { id: 'vram-4', label: '4 GB VRAM', mode: 'ultra performance', draw: '50%', density: '40%', texture: '2 levels down',
+    hint: 'Lowest VRAM use. Reduced texture detail, draw distance and crowd density.' },
+  { id: 'vram-6', label: '6 GB VRAM', mode: 'performance', draw: '65%', density: '50%', texture: '1 level down',
+    hint: 'Lightweight profile for 6 GB graphics cards.' },
+  { id: 'vram-8', label: '8 GB VRAM', mode: 'balanced', draw: '80%', density: '70%', texture: 'full',
+    hint: 'Balanced image quality and memory use for 8 GB graphics cards.' },
+  { id: 'vram-12', label: '12+ GB VRAM', mode: 'quality', draw: '100%', density: '100%', texture: 'full',
+    hint: 'Higher visual quality for graphics cards with at least 12 GB VRAM.' },
+]
+'@
+$graphics = $graphics.Substring(0, $profileStart) + $armyProfiles + [Environment]::NewLine + [Environment]::NewLine + $graphics.Substring($profileEnd + 1)
+$graphics = $graphics.Replace("texture_detail: profile.id === 'max-fps' ? '1 level down' : 'full',", "texture_detail: profile.texture,")
+$oldRecommended = @'
+  if (bytes != null && bytes > 0 && bytes < 8.5 * 2 ** 30) return { id: 'performance', why: 'Recommended for 8 GB' }
+  if (threads != null && threads > 0 && threads <= 12) return { id: 'performance', why: 'Recommended for your CPU' }
+  return undefined
+'@
+$newRecommended = @'
+  if (bytes != null && bytes > 0) {
+    if (bytes < 5 * 2 ** 30) return { id: 'vram-4', why: 'Recommended for 4 GB VRAM' }
+    if (bytes < 7 * 2 ** 30) return { id: 'vram-6', why: 'Recommended for 6 GB VRAM' }
+    if (bytes < 10 * 2 ** 30) return { id: 'vram-8', why: 'Recommended for 8 GB VRAM' }
+    return { id: 'vram-12', why: 'Recommended for 12+ GB VRAM' }
+  }
+  if (threads != null && threads > 0 && threads <= 12) return { id: 'vram-8', why: 'Recommended for your CPU' }
+  return undefined
+'@
+if (-not $graphics.Contains($oldRecommended)) { throw 'Could not locate the VRAM recommendation function.' }
+$graphics = $graphics.Replace($oldRecommended, $newRecommended)
+Set-Content -LiteralPath $graphicsPath -Value $graphics -Encoding UTF8
+
+# Add Russian labels for the four memory tiers to the Russian locale dictionary.
+$ruPath = Join-Path $root 'launcher\src\locales\ru.ts'
+$ru = Get-Content -LiteralPath $ruPath -Raw -Encoding UTF8
+$ruAdditions = @'
+  "4 GB VRAM": "4 ГБ видеопамяти",
+  "6 GB VRAM": "6 ГБ видеопамяти",
+  "8 GB VRAM": "8 ГБ видеопамяти",
+  "12+ GB VRAM": "12+ ГБ видеопамяти",
+  "Lowest VRAM use. Reduced texture detail, draw distance and crowd density.": "Минимальный расход видеопамяти. Снижены детализация текстур, дальность прорисовки и плотность толпы.",
+  "Lightweight profile for 6 GB graphics cards.": "Облегчённый профиль для видеокарт с 6 ГБ видеопамяти.",
+  "Balanced image quality and memory use for 8 GB graphics cards.": "Баланс качества изображения и расхода памяти для видеокарт с 8 ГБ видеопамяти.",
+  "Higher visual quality for graphics cards with at least 12 GB VRAM.": "Повышенное качество графики для видеокарт с 12 ГБ видеопамяти и выше.",
+  "Recommended for 4 GB VRAM": "Рекомендуется для 4 ГБ видеопамяти",
+  "Recommended for 6 GB VRAM": "Рекомендуется для 6 ГБ видеопамяти",
+  "Recommended for 8 GB VRAM": "Рекомендуется для 8 ГБ видеопамяти",
+  "Recommended for 12+ GB VRAM": "Рекомендуется для 12+ ГБ видеопамяти",
+'@
+$ru = $ru.Replace('  "Simple": "Простая",', $ruAdditions + '  "Simple": "Простая",')
+Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
+
+Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
