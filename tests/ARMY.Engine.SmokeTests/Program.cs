@@ -686,6 +686,40 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rip == GuestThreadContext.ReturnSentinel,
             "The stack prologue/epilogue or RET produced an incorrect guest stack pointer.");
     }),
+    ("Execute AMD64 arithmetic, flags, conditional branches and CALL/RET", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0xB8, 0x05, 0, 0, 0, 0, 0, 0, 0, // MOV RAX, 5
+            0x48, 0xBA, 0x02, 0, 0, 0, 0, 0, 0, 0, // MOV RDX, 2
+            0x48, 0x39, 0xC0,                         // CMP RAX, RAX
+            0x74, 0x03,                               // JZ +3 (skip XOR)
+            0x48, 0x31, 0xC0,                         // XOR RAX, RAX
+            0x48, 0x01, 0xD0,                         // ADD RAX, RDX
+            0xE8, 0x05, 0, 0, 0,                     // CALL +5
+            0xC3,                                     // RET to thread sentinel
+            0x90, 0x90, 0x90, 0x90, 0x90,             // padding
+            0x90,                                     // callee: NOP
+            0xC3                                      // callee: RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - sizeof(ulong);
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 12);
+        Assert(result.Success && result.Context.Rax == 7,
+            "AMD64 CMP/JZ/ADD and CALL/RET should preserve the expected result.");
+        Assert(result.InstructionsExecuted == 8 && result.Context.Rip == GuestThreadContext.ReturnSentinel,
+            "The interpreter did not follow the expected branch/call/return sequence.");
+        Assert(result.Context.Rsp == initialRsp + sizeof(ulong),
+            "CALL/RET did not restore the guest stack pointer.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
