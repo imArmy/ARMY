@@ -288,9 +288,61 @@ public partial class MainWindow : Window
     private void RefreshPaths()
     {
         GamePathText.Text = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? "Папка игры не выбрана" : _settings.GameDirectory;
-        SavePathText.Text = string.IsNullOrWhiteSpace(_settings.SaveDirectory) ? "Папка сохранений не выбрана" : _settings.SaveDirectory;
         SettingsGamePath.Text = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? "Не выбрана" : _settings.GameDirectory;
         SettingsSavePath.Text = string.IsNullOrWhiteSpace(_settings.SaveDirectory) ? "Не выбрана" : _settings.SaveDirectory;
+        RefreshSaveProfiles();
+        var activeSaves = GetActiveProfileSavesDirectory();
+        SavePathText.Text = "Активный профиль: " + _settings.ActiveSaveProfile + Environment.NewLine + activeSaves;
+    }
+
+    private string SaveProfilesRoot => Path.Combine(
+        string.IsNullOrWhiteSpace(_settings.SaveDirectory) ? Path.Combine(_dataDirectory, "Saves") : _settings.SaveDirectory,
+        "Profiles");
+
+    private string GetActiveProfileDataDirectory()
+    {
+        var safeName = Regex.Replace(_settings.ActiveSaveProfile ?? "Основное", @"[^\\p{L}\\p{N} _.-]", "_").Trim();
+        if (string.IsNullOrWhiteSpace(safeName)) safeName = "Основное";
+        return Path.Combine(SaveProfilesRoot, safeName, "data");
+    }
+
+    private string GetActiveProfileSavesDirectory() =>
+        Path.Combine(GetActiveProfileDataDirectory(), "7952987A", "saves");
+
+    private void RefreshSaveProfiles()
+    {
+        if (SaveProfileBox is null) return;
+        Directory.CreateDirectory(SaveProfilesRoot);
+        var profiles = Directory.Exists(SaveProfilesRoot)
+            ? Directory.GetDirectories(SaveProfilesRoot).Select(Path.GetFileName).Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>().OrderBy(name => name).ToList()
+            : new List<string>();
+        if (profiles.Count == 0) profiles.Add("Основное");
+        if (!profiles.Contains(_settings.ActiveSaveProfile, StringComparer.OrdinalIgnoreCase))
+            _settings.ActiveSaveProfile = profiles[0];
+        SaveProfileBox.Items.Clear();
+        foreach (var profile in profiles) SaveProfileBox.Items.Add(profile);
+        SaveProfileBox.SelectedItem = _settings.ActiveSaveProfile;
+    }
+
+    private static void CopyDirectoryContents(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, true);
+        }
+    }
+
+    private void BackupDirectory(string source, string label)
+    {
+        if (!Directory.Exists(source) || !Directory.EnumerateFileSystemEntries(source).Any()) return;
+        var backup = Path.Combine(_dataDirectory, "backups", label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+        CopyDirectoryContents(source, backup);
+        WriteLog("Save profile backup created: " + backup);
     }
 
     private void SelectGame_Click(object sender, RoutedEventArgs e)
@@ -548,6 +600,11 @@ public partial class MainWindow : Window
         foreach (var pair in _settings.CustomEnvironment)
             startInfo.Environment[pair.Key] = pair.Value;
 
+        // Vodka/LARP reads this documented data-root override. Each ARMY profile
+        // therefore has its own 7952987A/saves and storage directories.
+        var profileData = GetActiveProfileDataDirectory();
+        Directory.CreateDirectory(profileData);
+        startInfo.Environment["LARP_DATA_DIR"] = profileData;
     }
 
     private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
@@ -638,7 +695,8 @@ public partial class MainWindow : Window
             {
                 WorkingDirectory = runtimeDirectory,
                 UseShellExecute = false,
-                CreateNoWindow = false
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
             };
             ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
             startInfo.ArgumentList.Add("run");
@@ -822,39 +880,114 @@ public partial class MainWindow : Window
 
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку с сохранениями", UseDescriptionForTitle = true };
+        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери корневую папку ARMY для профилей сохранений", UseDescriptionForTitle = true };
         if (!string.IsNullOrWhiteSpace(_settings.SaveDirectory) && Directory.Exists(_settings.SaveDirectory)) dialog.SelectedPath = _settings.SaveDirectory;
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
-        _settings.SaveDirectory = dialog.SelectedPath; SaveSettings(); StatusText.Text = "Папка сохранений сохранена."; WriteLog("Save directory selected.");
+        _settings.SaveDirectory = dialog.SelectedPath;
+        SaveSettings();
+        StatusText.Text = "Расположение профилей сохранений изменено.";
+        WriteLog("Save profiles root changed: " + _settings.SaveDirectory);
+    }
+
+    private void ActivateSaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (SaveProfileBox.SelectedItem is not string selected) return;
+        _settings.ActiveSaveProfile = selected;
+        Directory.CreateDirectory(GetActiveProfileSavesDirectory());
+        SaveSettings();
+        SaveProfileStatusText.Text = "Активен профиль «" + selected + "». Он будет подключён при следующем запуске игры.";
+        WriteLog("Active save profile selected: " + selected);
+    }
+
+    private void CreateSaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var name = Regex.Replace(SaveProfileNameBox.Text.Trim(), @"[\\/:*?""<>|]", "_");
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+        {
+            MessageBox.Show("Укажи название профиля.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var profileDirectory = Path.Combine(SaveProfilesRoot, name);
+        if (Directory.Exists(profileDirectory))
+        {
+            MessageBox.Show("Профиль с таким названием уже существует.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        Directory.CreateDirectory(Path.Combine(profileDirectory, "data", "7952987A", "saves"));
+        _settings.ActiveSaveProfile = name;
+        SaveSettings();
+        RefreshPaths();
+        SaveProfileStatusText.Text = "Создан и активирован профиль «" + name + "».";
+        WriteLog("Save profile created: " + name);
     }
 
     private void OpenSaves_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory)) _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
-        Directory.CreateDirectory(_settings.SaveDirectory);
-        Process.Start(new ProcessStartInfo("explorer.exe", _settings.SaveDirectory) { UseShellExecute = true });
+        var directory = GetActiveProfileSavesDirectory();
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
     }
 
     private void ImportSave_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory)) _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
-        Directory.CreateDirectory(_settings.SaveDirectory);
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для импорта", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
+        var directory = GetActiveProfileSavesDirectory();
+        Directory.CreateDirectory(directory);
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для активного профиля", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
         if (dialog.ShowDialog() != true) return;
-        var destination = Path.Combine(_settings.SaveDirectory, Path.GetFileName(dialog.FileName));
-        if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
-        { MessageBox.Show("Этот файл уже находится в выбранной папке.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var destination = Path.Combine(directory, Path.GetFileName(dialog.FileName));
         try
         {
-            var backupDirectory = Path.Combine(_dataDirectory, "backups", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            Directory.CreateDirectory(backupDirectory);
-            if (File.Exists(destination)) File.Copy(destination, Path.Combine(backupDirectory, Path.GetFileName(destination)), true);
+            if (File.Exists(destination))
+            {
+                var backup = Path.Combine(_dataDirectory, "backups", "save-file-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+                Directory.CreateDirectory(backup);
+                File.Copy(destination, Path.Combine(backup, Path.GetFileName(destination)), true);
+            }
             File.Copy(dialog.FileName, destination, true);
-            StatusText.Text = File.Exists(Path.Combine(backupDirectory, Path.GetFileName(destination))) ? "Сохранение заменено. Резервная копия создана." : "Сохранение импортировано.";
-            MessageBox.Show(StatusText.Text, "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-            WriteLog("Save imported: " + Path.GetFileName(destination));
+            SaveProfileStatusText.Text = "Файл импортирован в профиль «" + _settings.ActiveSaveProfile + "».";
+            WriteLog("Save imported into active profile: " + Path.GetFileName(destination));
         }
-        catch (Exception ex) { MessageBox.Show("Не удалось импортировать сохранение: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error); WriteLog("Save import failed: " + ex); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось импортировать сохранение: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Save import failed: " + ex);
+        }
+    }
+
+    private void ImportSaveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку data, 7952987A или saves из другой установки", UseDescriptionForTitle = true, ShowNewFolderButton = false };
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        var source = dialog.SelectedPath;
+        var destination = GetActiveProfileDataDirectory();
+        var sourceTitleId = Path.Combine(source, "7952987A");
+        var sourceSaves = Path.Combine(source, "saves");
+        try
+        {
+            BackupDirectory(destination, "before-import-" + _settings.ActiveSaveProfile);
+            if (Directory.Exists(sourceTitleId))
+                CopyDirectoryContents(source, destination);
+            else if (string.Equals(Path.GetFileName(source), "7952987A", StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(destination);
+                CopyDirectoryContents(source, Path.Combine(destination, "7952987A"));
+            }
+            else if (Directory.Exists(sourceSaves) || string.Equals(Path.GetFileName(source), "saves", StringComparison.OrdinalIgnoreCase))
+            {
+                var savesSource = Directory.Exists(sourceSaves) ? sourceSaves : source;
+                CopyDirectoryContents(savesSource, GetActiveProfileSavesDirectory());
+            }
+            else
+                throw new InvalidDataException("Выбери папку data с каталогом 7952987A, сам каталог 7952987A или папку saves.");
+
+            SaveProfileStatusText.Text = "Сохранения импортированы в профиль «" + _settings.ActiveSaveProfile + "».";
+            WriteLog("Save folder imported into profile: " + source);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось импортировать папку сохранений: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Save folder import failed: " + ex);
+        }
     }
 
     private void ShowView(string view)
@@ -881,6 +1014,7 @@ public partial class MainWindow : Window
         public string? GameDirectory { get; set; }
         public string? GameExecutable { get; set; }
         public string? SaveDirectory { get; set; }
+        public string ActiveSaveProfile { get; set; } = "Основное";
         public string? RuntimeDirectory { get; set; }
         public string ConsoleProfile { get; set; } = "auto";
         public string ShaderPrepareMode { get; set; } = "auto";
