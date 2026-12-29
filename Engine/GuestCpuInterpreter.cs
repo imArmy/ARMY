@@ -458,7 +458,7 @@ public sealed class GuestCpuInterpreter
             else if (opcode == 0x8B)
                 updatedMemory = SetRegister32(updatedMemory, reg, memory.ReadUInt32(effective.Address));
             else
-                updatedMemory = SetRegister32(updatedMemory, reg, checked((uint)effective.Address));
+                updatedMemory = SetRegister32(updatedMemory, reg, unchecked((uint)effective.Address));
             return Success(updatedMemory, effective.InstructionLength);
         }
 
@@ -561,7 +561,7 @@ public sealed class GuestCpuInterpreter
         if (mode == 3)
             throw new InvalidOperationException("Register mode has no effective memory address.");
 
-        var cursor = 3; // REX prefix + opcode + ModRM
+        var cursor = rex == 0 ? 2 : 3; // opcode + ModRM, optionally preceded by REX
         var rm = modRm & 7;
         var hasBase = true;
         var ripRelative = false;
