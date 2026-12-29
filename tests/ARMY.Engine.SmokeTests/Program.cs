@@ -26,6 +26,42 @@ var checks = new List<(string Name, Action Run)>
         var result = new GameInstallationInspector().Inspect(temp.Path);
         Assert(!result.IsValid, "An arbitrary EXE must not be accepted as the game.");
     }),
+    ("Inspect PE32+ metadata without executing guest code", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "sample.exe");
+        var image = new byte[0x400];
+        image[0] = (byte)'M'; image[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(image, 0x3C);
+        BitConverter.GetBytes(0x00004550u).CopyTo(image, 0x80);
+        BitConverter.GetBytes((ushort)0x8664).CopyTo(image, 0x84);
+        BitConverter.GetBytes((ushort)1).CopyTo(image, 0x86);
+        BitConverter.GetBytes((ushort)0xF0).CopyTo(image, 0x94);
+        BitConverter.GetBytes((ushort)0x20B).CopyTo(image, 0x98);
+        BitConverter.GetBytes(0x1000u).CopyTo(image, 0xA8);
+        BitConverter.GetBytes(0x0000000140000000UL).CopyTo(image, 0xB0);
+        BitConverter.GetBytes(16u).CopyTo(image, 0x104);
+        BitConverter.GetBytes(0x200u).CopyTo(image, 0x190);
+        BitConverter.GetBytes(0x1000u).CopyTo(image, 0x194);
+        BitConverter.GetBytes(0x200u).CopyTo(image, 0x198);
+        BitConverter.GetBytes(0x200u).CopyTo(image, 0x19C);
+        File.WriteAllBytes(path, image);
+
+        var result = new GuestExecutableInspector().Inspect(path);
+        Assert(result.IsRecognized && result.Format == "PE32+", "The PE32+ fixture should be recognized.");
+        Assert(result.Machine == "AMD64" && result.SectionCount == 1, "The PE machine and section count should be decoded.");
+        Assert(result.EntryPointRva == 0x1000u && result.ImageBase == 0x0000000140000000UL,
+            "The PE entry point and image base should be decoded.");
+    }),
+    ("Reject malformed executable headers safely", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "broken.exe");
+        File.WriteAllBytes(path, new byte[] { (byte)'M', (byte)'Z', 0, 0, 0, 0 });
+        var result = new GuestExecutableInspector().Inspect(path);
+        Assert(!result.IsRecognized && result.Errors.Count > 0,
+            "Truncated executable headers must return a diagnostic instead of throwing.");
+    }),
     ("Build a backend-owned compatibility launch plan", () =>
     {
         using var temp = new TemporaryDirectory();
