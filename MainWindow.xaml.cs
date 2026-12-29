@@ -38,6 +38,12 @@ public partial class MainWindow : Window
             // Migrate the previous preview's EXE selection to its containing game folder.
             if (string.IsNullOrWhiteSpace(_settings.GameDirectory) && !string.IsNullOrWhiteSpace(_settings.GameExecutable))
                 _settings.GameDirectory = Path.GetDirectoryName(_settings.GameExecutable);
+
+            // ARMY owns a default save workspace. It is created on first launch
+            // and can be changed by the user at any time from the Saves page.
+            if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
+                _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+            Directory.CreateDirectory(_settings.SaveDirectory);
         }
         catch (Exception ex) { WriteLog("Settings load failed: " + ex.Message); }
     }
@@ -148,15 +154,17 @@ public partial class MainWindow : Window
 
     private void OpenSaves_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory) || !Directory.Exists(_settings.SaveDirectory))
-        { MessageBox.Show("Сначала выбери существующую папку сохранений.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
+            _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+        Directory.CreateDirectory(_settings.SaveDirectory);
         Process.Start(new ProcessStartInfo("explorer.exe", _settings.SaveDirectory) { UseShellExecute = true });
     }
 
     private void ImportSave_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory) || !Directory.Exists(_settings.SaveDirectory))
-        { MessageBox.Show("Сначала выбери папку сохранений.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
+            _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+        Directory.CreateDirectory(_settings.SaveDirectory);
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для импорта", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
         if (dialog.ShowDialog() != true) return;
         var destination = Path.Combine(_settings.SaveDirectory, Path.GetFileName(dialog.FileName));
