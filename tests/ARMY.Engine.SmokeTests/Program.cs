@@ -155,7 +155,7 @@ var checks = new List<(string Name, Action Run)>
         var result = decoder.Decode(new uint[] { 0x80000001 });
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
-    })
+    }),
     ("Toggle camera perspective with F7 without a third-party runtime", () =>
     {
         var camera = new ArmyCameraController();
