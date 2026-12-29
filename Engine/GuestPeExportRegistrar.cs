@@ -27,6 +27,8 @@ public sealed class GuestPeExportRegistrar
             return Failure("A guest module name is required.");
         if (!inspection.Success)
             return Failure("The PE export inspection did not succeed.");
+        if (!image.IsMapped)
+            return Failure("The guest PE image has already been unmapped.");
 
         var exports = new List<GuestExport>();
         var limitations = new List<string>();
