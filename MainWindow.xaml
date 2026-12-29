@@ -1,7 +1,7 @@
 <Window x:Class="ARMY.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="ARMY" Width="1180" Height="760" MinWidth="960" MinHeight="620" WindowStartupLocation="CenterScreen"
+ Title="ARMY" Width="1120" Height="720" MinWidth="860" MinHeight="560" WindowStartupLocation="CenterScreen"
  WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource AppBg}" Foreground="{DynamicResource TextColor}"
  FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" Loaded="Window_Loaded">
  <Window.Resources>
@@ -11,14 +11,25 @@
   <SolidColorBrush x:Key="AccentSoft" Color="#211B30"/>
   <SolidColorBrush x:Key="AccentBorder" Color="#493763"/>
   <SolidColorBrush x:Key="TextColor" Color="#F4F1FA"/>
-  <SolidColorBrush x:Key="PanelBg" Color="#11111A"/>
+  <SolidColorBrush x:Key="PanelBg" Color="{DynamicResource HeroEndColor}"/>
   <SolidColorBrush x:Key="CardBg" Color="#15141F"/>
   <SolidColorBrush x:Key="Line" Color="#2B2838"/>
   <SolidColorBrush x:Key="Accent" Color="#9667F4"/>
   <SolidColorBrush x:Key="Muted" Color="#9690A5"/>
+  <SolidColorBrush x:Key="ButtonBg" Color="#211D30"/>
+  <SolidColorBrush x:Key="ButtonBorder" Color="#39314C"/>
+  <SolidColorBrush x:Key="ButtonHover" Color="#302544"/>
+  <SolidColorBrush x:Key="ButtonHoverBorder" Color="#8D68C9"/>
+  <SolidColorBrush x:Key="MutedLight" Color="#B8B0C8"/>
+  <SolidColorBrush x:Key="StatusGood" Color="#65D9A5"/>
+  <SolidColorBrush x:Key="HeroGlow" Color="#8B5CF6"/>
+  <Color x:Key="HeroStartColor">#25153C</Color>
+  <Color x:Key="HeroMidColor">#171324</Color>
+  <Color x:Key="HeroEndColor">#11111A</Color>
+  <Color x:Key="HeroGlowColor">#8B5CF6</Color>
   <Style TargetType="Button">
-   <Setter Property="Foreground" Value="#F4F1FA"/><Setter Property="Background" Value="#211D30"/>
-   <Setter Property="BorderBrush" Value="#39314C"/><Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Foreground" Value="{DynamicResource TextColor}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/><Setter Property="BorderThickness" Value="1"/>
    <Setter Property="Padding" Value="15,10"/><Setter Property="FontSize" Value="12"/>
    <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -26,7 +37,7 @@
      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
     </Border>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="buttonBorder" Property="Background" Value="#302544"/><Setter TargetName="buttonBorder" Property="BorderBrush" Value="#8D68C9"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="buttonBorder" Property="Background" Value="{DynamicResource ButtonHover}"/><Setter TargetName="buttonBorder" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="buttonBorder" Property="Opacity" Value=".78"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="buttonBorder" Property="Opacity" Value=".38"/></Trigger>
     </ControlTemplate.Triggers>
@@ -37,25 +48,25 @@
    <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="14,13"/>
    <Setter Property="Margin" Value="0,3"/><Setter Property="FontWeight" Value="Medium"/>
   </Style>
-  <Style x:Key="Eyebrow" TargetType="TextBlock"><Setter Property="Foreground" Value="#9D95AD"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="Bold"/></Style>
-  <Style TargetType="ComboBox"><Setter Property="Foreground" Value="#F4F1FA"/><Setter Property="Background" Value="#1B1925"/><Setter Property="BorderBrush" Value="#49415D"/><Setter Property="Padding" Value="10,6"/><Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="38"/><Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#F4F1FA"/><Setter Property="Background" Value="#1B1925"/><Setter Property="Padding" Value="10,8"/><Style.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="#35284B"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#49336B"/></Trigger></Style.Triggers></Style></Setter.Value></Setter></Style>
-  <Style TargetType="TextBox"><Setter Property="Foreground" Value="#F4F1FA"/><Setter Property="Background" Value="#1B1925"/><Setter Property="BorderBrush" Value="#49415D"/><Setter Property="CaretBrush" Value="#B99AFF"/><Setter Property="Padding" Value="10,8"/><Setter Property="FontSize" Value="12"/></Style>
-  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#D8D2E5"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,8,0,8"/></Style>
+  <Style x:Key="Eyebrow" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="Bold"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Foreground" Value="{DynamicResource TextColor}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/><Setter Property="Padding" Value="10,6"/><Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="38"/><Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{DynamicResource TextColor}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="Padding" Value="10,8"/><Style.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter Property="Background" Value="{DynamicResource ButtonHover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBorder}"/></Trigger></Style.Triggers></Style></Setter.Value></Setter></Style>
+  <Style TargetType="TextBox"><Setter Property="Foreground" Value="{DynamicResource TextColor}"/><Setter Property="Background" Value="{DynamicResource InputBg}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/><Setter Property="CaretBrush" Value="{DynamicResource AccentText}"/><Setter Property="Padding" Value="10,8"/><Setter Property="FontSize" Value="12"/></Style>
+  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource TextColor}"/><Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="0,8,0,8"/></Style>
  </Window.Resources>
  <Border Background="{DynamicResource AppBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="20">
   <Grid>
-   <Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition Height="*"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+   <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="*"/><RowDefinition Height="30"/></Grid.RowDefinitions>
    <Border Grid.Row="0" Background="{DynamicResource PanelBg}" CornerRadius="19,19,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
     <Grid Margin="22,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
       <Border Width="38" Height="38" CornerRadius="12" Background="{DynamicResource Accent}" Padding="5">
        <Path Fill="White" Stretch="Uniform" Data="M 4,21 C 4,10 12,3 22,3 C 32,3 40,10 40,21 L 40,24 C 34,21 28,20 22,20 C 16,20 10,21 4,24 Z M 2,24 C 8,22 15,21 22,21 C 29,21 36,22 42,24 L 40,29 C 34,27 28,26 22,26 C 16,26 10,27 4,29 Z M 18,9 L 26,9 L 26,17 L 18,17 Z"/>
       </Border>
-      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="ARMY" FontSize="16" FontWeight="Bold"/><TextBlock Text="GAME PLATFORM" FontSize="8" Foreground="#958CA6" FontWeight="Bold" Margin="0,2,0,0"/></StackPanel>
+      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="ARMY" FontSize="16" FontWeight="Bold"/><TextBlock Text="GAME PLATFORM" FontSize="8" Foreground="{DynamicResource Muted}" FontWeight="Bold" Margin="0,2,0,0"/></StackPanel>
       <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="16,0,0,0" VerticalAlignment="Center"><TextBlock Text="PREVIEW" FontSize="8" Foreground="{DynamicResource AccentText}" FontWeight="Bold"/></Border>
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-      <Button x:Name="PlayButton" Content="▶  ЗАПУСТИТЬ ИГРУ" Height="38" MinWidth="156" Padding="14,6" FontSize="11" Background="{DynamicResource Accent}" BorderBrush="#A981FF" Click="Play_Click" Margin="0,0,12,0"/>
+      <Button x:Name="PlayButton" Content="▶  ЗАПУСТИТЬ ИГРУ" Height="38" MinWidth="156" Padding="14,6" FontSize="11" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Click="Play_Click" Margin="0,0,12,0"/>
       <TextBlock Text="ARMY DESKTOP  ·  0.7" Foreground="{DynamicResource Muted}" FontSize="9" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <Button Content="—" Width="38" Padding="8,5" Click="Minimize_Click"/>
       <Button Content="□" Width="38" Padding="8,5" Margin="6,0" Click="Maximize_Click"/>
@@ -63,24 +74,24 @@
      </StackPanel>
     </Grid>
    </Border>
-   <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Background="{DynamicResource PanelBg}" BorderBrush="#242131" BorderThickness="0,0,1,0">
+   <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
      <DockPanel Margin="17,23">
       <StackPanel DockPanel.Dock="Bottom" Margin="4,0,4,4">
-       <Border Height="1" Background="#2A2637" Margin="0,0,0,16"/>
+       <Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,16"/>
        <TextBlock Text="RUNTIME STATUS" Style="{StaticResource Eyebrow}"/>
-       <Border Background="{DynamicResource CardBg}" BorderBrush="#302A40" BorderThickness="1" CornerRadius="12" Padding="13" Margin="0,10,0,18">
-        <StackPanel><StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="#65D9A5" VerticalAlignment="Center"/><TextBlock Text="  ARMY запущен" Foreground="#E1DCEB" FontSize="11"/></StackPanel><TextBlock Text="Локальный интерфейс активен" Foreground="#8E879C" FontSize="9" Margin="0,8,0,0"/><TextBlock Text="ARMY + Vodka Continued" Foreground="#AFA5C0" FontSize="9" Margin="0,5,0,0"/></StackPanel>
+       <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="0,10,0,18">
+        <StackPanel><StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="{DynamicResource StatusGood}" VerticalAlignment="Center"/><TextBlock Text="  ARMY запущен" Foreground="{DynamicResource TextColor}" FontSize="11"/></StackPanel><TextBlock Text="Локальный интерфейс активен" Foreground="{DynamicResource Muted}" FontSize="9" Margin="0,8,0,0"/><TextBlock Text="ARMY Compatibility Core" Foreground="{DynamicResource MutedLight}" FontSize="9" Margin="0,5,0,0"/></StackPanel>
        </Border>
        <TextBlock Text="INDEPENDENT GAME PLATFORM" Foreground="{DynamicResource Muted}" FontSize="8" FontWeight="Bold"/>
-       <TextBlock Text="© ARMY PROJECT" Foreground="#565162" FontSize="8" Margin="0,5,0,0"/>
+       <TextBlock Text="© ARMY PROJECT" Foreground="{DynamicResource Muted}" FontSize="8" Margin="0,5,0,0"/>
       </StackPanel>
       <StackPanel>
        <TextBlock Text="WORKSPACE" Style="{StaticResource Eyebrow}" Margin="9,4,0,12"/>
        <Button Style="{StaticResource NavButton}" Content="⌂    Обзор" Click="Home_Click" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"/>
        <Button Style="{StaticResource NavButton}" Content="▤    Сохранения" Click="Saves_Click"/>
        <Button Style="{StaticResource NavButton}" Content="⚙    Система и настройки" Click="Settings_Click"/>
-       <Border Height="1" Background="#292638" Margin="5,20,5,18"/>
+       <Border Height="1" Background="{DynamicResource Line}" Margin="5,20,5,18"/>
        <TextBlock Text="QUICK ACCESS" Style="{StaticResource Eyebrow}" Margin="9,0,0,12"/>
        <TextBlock Text="Управляй игровой папкой, сессией и графическими компонентами из единого пространства ARMY." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="9,0,9,0" LineHeight="16"/>
       </StackPanel>
@@ -88,23 +99,23 @@
     </Border>
     <ScrollViewer Grid.Column="1" Margin="0" Padding="20,18,20,16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid Margin="0">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <Grid Grid.Row="0" Margin="2,0,2,18"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="ARMY  /  WORKSPACE" Foreground="#9B93A9" FontSize="9" FontWeight="Bold"/><TextBlock Text="Твоя игровая станция" FontSize="23" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel><Border Grid.Column="1" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="12,8" VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="#65D9A5" VerticalAlignment="Center"/><TextBlock Text="  SYSTEM READY" Foreground="#BDB6CA" FontSize="9" FontWeight="Bold"/></StackPanel></Border></Grid>
+     <Grid Grid.Row="0" Margin="2,0,2,18"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="ARMY  /  WORKSPACE" Foreground="{DynamicResource Muted}" FontSize="9" FontWeight="Bold"/><TextBlock Text="Твоя игровая станция" FontSize="23" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel><Border Grid.Column="1" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="12,8" VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{DynamicResource StatusGood}" VerticalAlignment="Center"/><TextBlock Text="  SYSTEM READY" Foreground="{DynamicResource MutedLight}" FontSize="9" FontWeight="Bold"/></StackPanel></Border></Grid>
      <Grid Grid.Row="1">
       <Grid x:Name="HomeView">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-<Border Grid.Row="0" CornerRadius="22" Padding="30" BorderThickness="1" BorderBrush="#4B3674" ClipToBounds="True">
+<Border Grid.Row="0" CornerRadius="22" Padding="30" BorderThickness="1" BorderBrush="{DynamicResource AccentBorder}" ClipToBounds="True">
  <Grid>
-  <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#25153C" Offset="0"/><GradientStop Color="#171324" Offset="0.58"/><GradientStop Color="#11111A" Offset="1"/></LinearGradientBrush></Grid.Background>
-  <Ellipse Width="390" Height="390" Fill="#8B5CF6" Opacity=".12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0"/>
-  <Ellipse Width="270" Height="270" Stroke="#B99AFF" StrokeThickness="1" Opacity=".16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,150,0"/>
+  <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="{DynamicResource HeroStartColor}" Offset="0"/><GradientStop Color="{DynamicResource HeroMidColor}" Offset="0.58"/><GradientStop Color="#11111A" Offset="1"/></LinearGradientBrush></Grid.Background>
+  <Ellipse Width="390" Height="390" Fill="{DynamicResource HeroGlow}" Opacity=".12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0"/>
+  <Ellipse Width="270" Height="270" Stroke="{DynamicResource AccentText}" StrokeThickness="1" Opacity=".16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,150,0"/>
   <StackPanel VerticalAlignment="Center" MaxWidth="690" HorizontalAlignment="Left">
-   <TextBlock Text="ARMY GAME PLATFORM  /  YOUR SPACE" Foreground="#CBB7FF" FontSize="10" FontWeight="Bold" />
+   <TextBlock Text="ARMY GAME PLATFORM  /  YOUR SPACE" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold" />
    <TextBlock Text="Играй. Управляй. Настраивай." FontSize="32" FontWeight="Bold" Margin="0,10,0,7"/>
-   <TextBlock Text="Твоя игровая среда — в одном месте." FontSize="14" Foreground="#C8C0D6"/>
-   <Border Background="#33264D" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="8" Padding="10,6" HorizontalAlignment="Left" Margin="0,18,0,0">
-    <TextBlock Text="ARMY  +  VODKA CONTINUED" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/>
+   <TextBlock Text="Твоя игровая среда — в одном месте." FontSize="14" Foreground="{DynamicResource MutedLight}"/>
+   <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="8" Padding="10,6" HorizontalAlignment="Left" Margin="0,18,0,0">
+    <TextBlock Text="ARMY  /  COMPATIBILITY PLATFORM" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/>
    </Border>
-   <TextBlock Text="ARMY управляет настройками и сессией. Vodka Continued — отдельный сторонний runtime." Foreground="#AFA6C0" FontSize="10" TextWrapping="Wrap" Margin="0,9,0,0"/>
+   <TextBlock Text="ARMY объединяет настройки, компоненты и управление игровой сессией в одном пространстве." Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" Margin="0,9,0,0"/>
   </StackPanel>
   <TextBlock Text="ARMY" FontSize="92" FontWeight="Black" Foreground="White" Opacity=".035" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,-15"/>
  </Grid>
@@ -113,8 +124,8 @@
  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
  <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="16">
   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <Border Width="38" Height="38" CornerRadius="11" Background="#2B2141" VerticalAlignment="Center"><TextBlock Text="⌁" Foreground="{DynamicResource AccentText}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-   <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="ИГРОВАЯ ПАПКА" Foreground="#9C94AD" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="GamePathText" Text="Папка игры не выбрана" FontSize="12" Foreground="#F1EDF8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+   <Border Width="38" Height="38" CornerRadius="11" Background="{DynamicResource AccentSoft}" VerticalAlignment="Center"><TextBlock Text="⌁" Foreground="{DynamicResource AccentText}" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+   <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="ИГРОВАЯ ПАПКА" Foreground="{DynamicResource Muted}" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="GamePathText" Text="Папка игры не выбрана" FontSize="12" Foreground="{DynamicResource TextColor}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
   </Grid>
  </Border>
  <Button Grid.Column="1" Content="Выбрать папку  →" Click="SelectGame_Click" Margin="12,0,0,0" VerticalAlignment="Stretch" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"/>
@@ -123,45 +134,58 @@
  <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="0.92*"/></Grid.ColumnDefinitions>
  <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="18" Padding="22">
   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel><TextBlock Text="01  /  GAME SESSION" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Центр запуска" FontSize="22" FontWeight="Bold" Margin="0,7,0,3"/><TextBlock x:Name="GameStatusText" Text="Выбери папку игры. ARMY определит доступную среду запуска." Foreground="#A9A2B5" TextWrapping="Wrap" FontSize="11" LineHeight="17"/></StackPanel>
+   <StackPanel><TextBlock Text="01  /  GAME SESSION" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Центр запуска" FontSize="22" FontWeight="Bold" Margin="0,7,0,3"/><TextBlock x:Name="GameStatusText" Text="Выбери папку игры. ARMY определит доступную среду запуска." Foreground="{DynamicResource MutedLight}" TextWrapping="Wrap" FontSize="11" LineHeight="17"/></StackPanel>
    <StackPanel Grid.Row="1" VerticalAlignment="Center">
-    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="12"><TextBlock Text="Кнопка запуска всегда доступна в верхней панели." Foreground="#C8BDE0" FontSize="10" TextWrapping="Wrap"/></Border>
+    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="12"><TextBlock Text="Кнопка запуска всегда доступна в верхней панели." Foreground="{DynamicResource AccentText}" FontSize="10" TextWrapping="Wrap"/></Border>
     <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name="ExitGameButton" Content="■  Завершить игру" Height="42" Click="ExitGame_Click" IsEnabled="False"/><Button Grid.Column="2" Content="↗  Вернуться в ARMY" Height="42" Click="RestoreLauncher_Click"/></Grid>
-    <TextBlock x:Name="GameSessionStatusText" Text="Игровая сессия не запущена." Foreground="#9A93A8" FontSize="10" TextWrapping="Wrap" Margin="3,9,3,0"/>
+    <TextBlock x:Name="GameSessionStatusText" Text="Игровая сессия не запущена." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,9,3,0"/>
     <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,13"/>
     <TextBlock Text="СРЕДА ЗАПУСКА" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
     <Button x:Name="InstallRuntimeButton" Content="↓    Установить игровую среду" Height="43" Margin="0,9,0,0" Click="InstallRuntime_Click"/>
     <Button Content="◈    Подготовить шейдеры" Height="43" Margin="0,8,0,0" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" Click="PrepareShaders_Click"/>
-    <TextBlock x:Name="ShaderStatusText" Text="ARMY подготовит доступные шейдеры до запуска, а недостающие будут собираться во время игры." Foreground="#8F899E" FontSize="10" TextWrapping="Wrap" Margin="3,10,3,0" LineHeight="16"/>
+    <TextBlock x:Name="ShaderStatusText" Text="ARMY подготовит доступные шейдеры до запуска, а недостающие будут собираться во время игры." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,10,3,0" LineHeight="16"/>
    </StackPanel>
-   <StackPanel Grid.Row="2"><Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,12"/><TextBlock x:Name="StatusText" Text="ARMY готов к настройке." Foreground="#9C95AA" FontSize="10"/></StackPanel>
+   <StackPanel Grid.Row="2"><Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,12"/><TextBlock x:Name="StatusText" Text="ARMY готов к настройке." Foreground="{DynamicResource Muted}" FontSize="10"/></StackPanel>
   </Grid>
  </Border>
  <StackPanel Grid.Column="2">
   <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="18" Padding="20">
-   <StackPanel><TextBlock Text="02  /  HARDWARE" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Твой компьютер" FontSize="19" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock x:Name="RecommendationTitleText" Text="Анализируем систему…" FontSize="13" FontWeight="SemiBold" Margin="0,9,0,5"/><TextBlock x:Name="RecommendationDetailsText" Text="Определяем процессор, видеокарту, память и экран." Foreground="#AAA3B7" FontSize="10" TextWrapping="Wrap" LineHeight="16"/><Button Content="Открыть диагностику  →" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="12,8" Click="Settings_Click"/></StackPanel>
+   <StackPanel><TextBlock Text="02  /  HARDWARE" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Твой компьютер" FontSize="19" FontWeight="Bold" Margin="0,7,0,4"/><TextBlock x:Name="RecommendationTitleText" Text="Анализируем систему…" FontSize="13" FontWeight="SemiBold" Margin="0,9,0,5"/><TextBlock x:Name="RecommendationDetailsText" Text="Определяем процессор, видеокарту, память и экран." Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" LineHeight="16"/><Button Content="Открыть диагностику  →" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="12,8" Click="Settings_Click"/></StackPanel>
   </Border>
   <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="18" Padding="20" Margin="0,14,0,0">
-   <StackPanel><TextBlock Text="03  /  SAVE MANAGER" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Сохранения и профили" FontSize="17" FontWeight="Bold" Margin="0,7,0,5"/><TextBlock Text="Разделяй игровые прохождения, создавай профили и переноси сохранения." Foreground="#AAA3B7" FontSize="10" TextWrapping="Wrap" LineHeight="16"/><Button Content="Открыть сохранения  →" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="12,8" Click="Saves_Click"/></StackPanel>
+   <StackPanel><TextBlock Text="03  /  SAVE MANAGER" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Сохранения и профили" FontSize="17" FontWeight="Bold" Margin="0,7,0,5"/><TextBlock Text="Разделяй игровые прохождения, создавай профили и переноси сохранения." Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" LineHeight="16"/><Button Content="Открыть сохранения  →" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="12,8" Click="Saves_Click"/></StackPanel>
   </Border>
   <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="18" Padding="18" Margin="0,14,0,0">
-   <StackPanel><TextBlock Text="ARMY STATUS" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/><StackPanel Orientation="Horizontal" Margin="0,10,0,0"><Ellipse Width="7" Height="7" Fill="#65D9A5" VerticalAlignment="Center"/><TextBlock Text="  Интерфейс работает" FontSize="11" Foreground="#E2DCEE"/></StackPanel><TextBlock x:Name="SidebarRuntimeText" Text="Среда запуска не подключена" Foreground="#AFA6C0" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/></StackPanel>
+   <StackPanel><TextBlock Text="ARMY STATUS" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/><StackPanel Orientation="Horizontal" Margin="0,10,0,0"><Ellipse Width="7" Height="7" Fill="{DynamicResource StatusGood}" VerticalAlignment="Center"/><TextBlock Text="  Интерфейс работает" FontSize="11" Foreground="{DynamicResource TextColor}"/></StackPanel><TextBlock x:Name="SidebarRuntimeText" Text="Среда запуска не подключена" Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"/></StackPanel>
   </Border>
  </StackPanel>
 </Grid>
 </Grid>
-      <Grid x:Name="SavesView" Visibility="Collapsed"><StackPanel><TextBlock Text="Сохранения" FontSize="29" FontWeight="Bold"/><TextBlock Text="Профили игровых сохранений. Выбранный профиль подключается к runtime при следующем запуске." Foreground="{DynamicResource Muted}" Margin="0,7,0,22"/><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="22"><StackPanel><TextBlock Text="АКТИВНЫЙ ПРОФИЛЬ" Style="{StaticResource Eyebrow}"/><ComboBox x:Name="SaveProfileBox" MinWidth="260" HorizontalAlignment="Left" Margin="0,9,0,12"/><WrapPanel><Button Content="Использовать профиль" Click="ActivateSaveProfile_Click" Background="{DynamicResource Accent}" BorderBrush="#A77BFF"/><Button Content="Открыть сохранения" Click="OpenSaves_Click" Margin="9,0,0,0"/><Button Content="Импортировать файл" Click="ImportSave_Click" Margin="9,0,0,0"/></WrapPanel><TextBox x:Name="SaveProfileNameBox" Width="260" HorizontalAlignment="Left" Margin="0,18,0,9" ToolTip="Название нового профиля" Text="Новый профиль"/><WrapPanel><Button Content="＋ Создать профиль" Click="CreateSaveProfile_Click"/><Button Content="Импортировать папку сохранений" Click="ImportSaveFolder_Click" Margin="9,0,0,0"/></WrapPanel><TextBlock x:Name="SavePathText" Text="Путь активного профиля" Margin="0,14,0,0" TextWrapping="Wrap" FontSize="11" Foreground="#AAA4B8"/><TextBlock x:Name="SaveProfileStatusText" Text="Профиль будет выбран для следующего запуска игры." Margin="0,8,0,0" TextWrapping="Wrap" FontSize="10" Foreground="#9C96AB"/></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="БЕЗОПАСНОСТЬ И СОВМЕСТИМОСТЬ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Каждый профиль хранится отдельно. При импорте существующие файлы сначала копируются в резервную папку. ARMY передаёт путь выбранного профиля через поддерживаемую переменную данных runtime, поэтому игра должна запускаться уже с его сохранениями." Foreground="#AAA4B8" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="20"/></StackPanel></Border></StackPanel></Grid>
+      <Grid x:Name="SavesView" Visibility="Collapsed"><StackPanel><TextBlock Text="Сохранения" FontSize="29" FontWeight="Bold"/><TextBlock Text="Профили игровых сохранений. Выбранный профиль подключается к runtime при следующем запуске." Foreground="{DynamicResource Muted}" Margin="0,7,0,22"/><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="22"><StackPanel><TextBlock Text="АКТИВНЫЙ ПРОФИЛЬ" Style="{StaticResource Eyebrow}"/><ComboBox x:Name="SaveProfileBox" MinWidth="260" HorizontalAlignment="Left" Margin="0,9,0,12"/><WrapPanel><Button Content="Использовать профиль" Click="ActivateSaveProfile_Click" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}"/><Button Content="Открыть сохранения" Click="OpenSaves_Click" Margin="9,0,0,0"/><Button Content="Импортировать файл" Click="ImportSave_Click" Margin="9,0,0,0"/></WrapPanel><TextBox x:Name="SaveProfileNameBox" Width="260" HorizontalAlignment="Left" Margin="0,18,0,9" ToolTip="Название нового профиля" Text="Новый профиль"/><WrapPanel><Button Content="＋ Создать профиль" Click="CreateSaveProfile_Click"/><Button Content="Импортировать папку сохранений" Click="ImportSaveFolder_Click" Margin="9,0,0,0"/></WrapPanel><TextBlock x:Name="SavePathText" Text="Путь активного профиля" Margin="0,14,0,0" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource MutedLight}"/><TextBlock x:Name="SaveProfileStatusText" Text="Профиль будет выбран для следующего запуска игры." Margin="0,8,0,0" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource Muted}"/></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="БЕЗОПАСНОСТЬ И СОВМЕСТИМОСТЬ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Каждый профиль хранится отдельно. При импорте существующие файлы сначала копируются в резервную папку. ARMY передаёт путь выбранного профиля через поддерживаемую переменную данных runtime, поэтому игра должна запускаться уже с его сохранениями." Foreground="{DynamicResource MutedLight}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="20"/></StackPanel></Border></StackPanel></Grid>
       <Grid x:Name="SettingsView" Visibility="Collapsed"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock Text="Система и настройки" FontSize="29" FontWeight="Bold"/><TextBlock Text="Диагностика оборудования и рекомендуемый профиль." Foreground="{DynamicResource Muted}" Margin="0,7,0,14"/>
 <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,16"><StackPanel>
 <TextBlock Text="ОФОРМЛЕНИЕ ARMY" Style="{StaticResource Eyebrow}"/><TextBlock Text="Выбери цветовую тему" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,10"/>
 <ComboBox x:Name="ThemeBox" SelectedValuePath="Tag" SelectionChanged="ThemeBox_SelectionChanged" Width="260" HorizontalAlignment="Left">
 <ComboBoxItem Content="Violet Night · чёрный / фиолетовый" Tag="Violet Night"/><ComboBoxItem Content="Cyber Blue · графит / синий" Tag="Cyber Blue"/><ComboBoxItem Content="Sunset · чёрный / оранжевый" Tag="Sunset"/><ComboBoxItem Content="Emerald · тёмный / зелёный" Tag="Emerald"/>
 </ComboBox><TextBlock Text="Выбор сохраняется автоматически." Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,8,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,16">
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <StackPanel>
+   <TextBlock Text="ARMY ENGINE  /  CORE FOUNDATION" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
+   <TextBlock Text="Собственное ядро ARMY" Foreground="{DynamicResource TextColor}" FontSize="17" FontWeight="Bold" Margin="0,6,0,4"/>
+   <TextBlock Text="Инспектор игровой папки, проверка запуска и построение launch plan уже вынесены в ARMY Core. Собственный графический runtime и внутриигровой интерфейс находятся в разработке." Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" LineHeight="16" MaxWidth="720"/>
+  </StackPanel>
+  <Border Grid.Column="1" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="9" Padding="10,7" VerticalAlignment="Center">
+   <TextBlock Text="CORE ACTIVE" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
+  </Border>
+ </Grid>
+</Border>
 <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,16">
 <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel><TextBlock Text="ARMY PERFORMANCE CENTER  /  01" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
 <TextBlock Text="Настрой систему под свою видеокарту" FontSize="21" FontWeight="Bold" Margin="0,7,0,5"/>
-<TextBlock Text="Выбери стартовый профиль VRAM. Профили 4 и 6 ГБ экспериментальные и ниже официального требования runtime; 8 ГБ — минимальный заявленный класс. Сам пресет не гарантирует запуск или заданный FPS." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" MaxWidth="680" LineHeight="17"/>
+<TextBlock Text="Выбери стартовый профиль VRAM. Профили 4 и 6 ГБ экспериментальные и ниже официального требования runtime; 8 ГБ — минимальный заявленный класс. Сам пресет не гарантирует запуск или заданный FPS." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" MaxWidth="680" LineHeight="17"/>
 </StackPanel><Border Grid.Column="1" Background="{DynamicResource AccentSoft}" CornerRadius="12" Padding="14" VerticalAlignment="Center"><StackPanel><TextBlock Text="QUICK PRESETS" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/><TextBlock Text="4 / 6 / 8 / 12+ GB" Foreground="{DynamicResource TextColor}" FontSize="14" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
 </Grid></Border>
 <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,16">
@@ -169,11 +193,11 @@
 <UniformGrid Columns="4" Margin="0,12,0,0">
 <Button Content="4 GB  /  EXPERIMENTAL" Tag="4" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="{DynamicResource AccentSoft}"/>
 <Button Content="6 GB  /  EXPERIMENTAL" Tag="6" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="{DynamicResource AccentSoft}"/>
-<Button Content="8 GB  /  BALANCED" Tag="8" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="{DynamicResource AccentSoft}" BorderBrush="#8D65D1"/>
+<Button Content="8 GB  /  BALANCED" Tag="8" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"/>
 <Button Content="12+ GB  /  HIGH" Tag="12" Click="ApplyMemoryPreset_Click" Padding="8,14" Background="{DynamicResource AccentSoft}"/>
 </UniformGrid>
 <TextBlock x:Name="MemoryPresetStatusText" Text="Профиль не выбран — используются индивидуальные настройки." Foreground="{DynamicResource Muted}" FontSize="10" Margin="2,10,0,0" TextWrapping="Wrap"/>
-</StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="АППАРАТНАЯ КОНФИГУРАЦИЯ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Данные считываются напрямую из Windows и DXGI." Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,6,0,0"/></StackPanel><Button Grid.Column="1" Content="↻  Повторить анализ" Click="RefreshSystem_Click"/></Grid><Grid Margin="0,20,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Border Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14"><StackPanel><TextBlock Text="ПРОЦЕССОР" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemCpuText" Text="Определение…" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Column="2" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14"><StackPanel><TextBlock Text="ВИДЕОКАРТА И VRAM" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemGpuText" Text="Определение…" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Row="1" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14" Margin="0,12,0,0"><StackPanel><TextBlock Text="ОПЕРАТИВНАЯ ПАМЯТЬ" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemRamText" Text="Определение…" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14" Margin="0,12,0,0"><StackPanel><TextBlock Text="ЭКРАН" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemDisplayText" Text="Определение…" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border></Grid><Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="11" Padding="16" Margin="0,16,0,0"><StackPanel><TextBlock Text="РЕКОМЕНДАЦИЯ ARMY" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/><TextBlock x:Name="SettingsRecommendationTitleText" Text="Анализ готовится…" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,5"/><TextBlock x:Name="SettingsRecommendationDetailsText" Text="Рекомендации появятся после анализа оборудования." Foreground="#C6C0D3" TextWrapping="Wrap" LineHeight="18"/></StackPanel></Border></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="ПУТИ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Папка игры" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,13,0,4"/><TextBlock x:Name="SettingsGamePath" Text="Не выбрана" TextWrapping="Wrap"/><TextBlock Text="Папка сохранений ARMY" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,13,0,4"/><TextBlock x:Name="SettingsSavePath" Text="Не выбрана" TextWrapping="Wrap"/></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
+</StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="АППАРАТНАЯ КОНФИГУРАЦИЯ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Данные считываются напрямую из Windows и DXGI." Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,6,0,0"/></StackPanel><Button Grid.Column="1" Content="↻  Повторить анализ" Click="RefreshSystem_Click"/></Grid><Grid Margin="0,20,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Border Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14"><StackPanel><TextBlock Text="ПРОЦЕССОР" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemCpuText" Text="Определение…" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Column="2" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14"><StackPanel><TextBlock Text="ВИДЕОКАРТА И VRAM" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemGpuText" Text="Определение…" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Row="1" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14" Margin="0,12,0,0"><StackPanel><TextBlock Text="ОПЕРАТИВНАЯ ПАМЯТЬ" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemRamText" Text="Определение…" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border><Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource InputBg}" CornerRadius="10" Padding="14" Margin="0,12,0,0"><StackPanel><TextBlock Text="ЭКРАН" Style="{StaticResource Eyebrow}"/><TextBlock x:Name="SystemDisplayText" Text="Определение…" Margin="0,8,0,0" FontSize="12"/></StackPanel></Border></Grid><Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="11" Padding="16" Margin="0,16,0,0"><StackPanel><TextBlock Text="РЕКОМЕНДАЦИЯ ARMY" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/><TextBlock x:Name="SettingsRecommendationTitleText" Text="Анализ готовится…" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,5"/><TextBlock x:Name="SettingsRecommendationDetailsText" Text="Рекомендации появятся после анализа оборудования." Foreground="{DynamicResource MutedLight}" TextWrapping="Wrap" LineHeight="18"/></StackPanel></Border></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0"><StackPanel><TextBlock Text="ПУТИ" Style="{StaticResource Eyebrow}"/><TextBlock Text="Папка игры" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,13,0,4"/><TextBlock x:Name="SettingsGamePath" Text="Не выбрана" TextWrapping="Wrap"/><TextBlock Text="Папка сохранений ARMY" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,13,0,4"/><TextBlock x:Name="SettingsSavePath" Text="Не выбрана" TextWrapping="Wrap"/></StackPanel></Border><Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
 <StackPanel>
 <TextBlock Text="ГРАФИКА И ЗАПУСК" Style="{StaticResource Eyebrow}"/>
 <TextBlock Text="Основной профиль" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,14"/>
@@ -187,7 +211,7 @@
 </StackPanel>
 <Border Grid.Column="2" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="14">
 <StackPanel><TextBlock Text="РАЗРЕШЕНИЕ И FPS" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Настраиваются в игровом меню runtime (F10). ARMY не показывает фиктивные переключатели, пока не сможет надёжно применить их к поддерживаемой сборке." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0"/>
+<TextBlock Text="Настраиваются в игровом меню runtime (F10). ARMY не показывает фиктивные переключатели, пока не сможет надёжно применить их к поддерживаемой сборке." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0"/>
 </StackPanel></Border>
 </Grid>
 </StackPanel>
@@ -196,11 +220,11 @@
 <StackPanel><TextBlock Text="ГРАФИЧЕСКИЕ ТЕХНОЛОГИИ" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
 <TextBlock Text="Upscaling &amp; Frame Generation" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,6"/>
 <UniformGrid Columns="3" Margin="0,8,0,8">
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="NVIDIA DLSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="AMD FSR" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12"><StackPanel><TextBlock Text="Intel XeSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="NVIDIA DLSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="AMD FSR" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12"><StackPanel><TextBlock Text="Intel XeSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
 </UniformGrid>
-<TextBlock Text="ARMY устанавливает необходимые библиотеки DLSS, Streamline, FSR, XeSS и MFG Unlocker и проверяет их наличие. Выбор апскейлера и генерации кадров выполняется в меню графики самой игровой среды (F10), если конкретная функция поддерживается видеокартой и сборкой игры. Установка DLL сама по себе не включает генерацию кадров." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
+<TextBlock Text="ARMY устанавливает необходимые библиотеки DLSS, Streamline, FSR, XeSS и MFG Unlocker и проверяет их наличие. Выбор апскейлера и генерации кадров выполняется в меню графики самой игровой среды (F10), если конкретная функция поддерживается видеокартой и сборкой игры. Установка DLL сама по себе не включает генерацию кадров." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
 </StackPanel></Border>
 <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
 <StackPanel>
@@ -218,10 +242,10 @@
 <StackPanel>
 <TextBlock Text="СОВМЕСТИМОСТЬ И ДИАГНОСТИКА" Style="{StaticResource Eyebrow}"/>
 <TextBlock Text="Дополнительные параметры" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,12"/>
-<CheckBox x:Name="AliasShareCheck" Content="Совместное использование видеопамяти (рекомендуется)" IsChecked="True" Foreground="#D8D2E5" Margin="0,5"/>
-<CheckBox x:Name="TrimPagesCheck" Content="Освобождать пустые страницы памяти (рекомендуется)" IsChecked="True" Foreground="#D8D2E5" Margin="0,5"/>
-<CheckBox x:Name="HitchLogCheck" Content="Подробная диагностика зависаний и длинных кадров" Foreground="#D8D2E5" Margin="0,5"/>
-<CheckBox x:Name="ThreadCpuCheck" Content="Записывать загрузку самых активных потоков CPU" Foreground="#D8D2E5" Margin="0,5"/>
+<CheckBox x:Name="AliasShareCheck" Content="Совместное использование видеопамяти (рекомендуется)" IsChecked="True" Foreground="{DynamicResource TextColor}" Margin="0,5"/>
+<CheckBox x:Name="TrimPagesCheck" Content="Освобождать пустые страницы памяти (рекомендуется)" IsChecked="True" Foreground="{DynamicResource TextColor}" Margin="0,5"/>
+<CheckBox x:Name="HitchLogCheck" Content="Подробная диагностика зависаний и длинных кадров" Foreground="{DynamicResource TextColor}" Margin="0,5"/>
+<CheckBox x:Name="ThreadCpuCheck" Content="Записывать загрузку самых активных потоков CPU" Foreground="{DynamicResource TextColor}" Margin="0,5"/>
 <Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <StackPanel><TextBlock Text="Интервал Compute · 0 = выкл." Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,0,0,5"/><TextBox x:Name="ComputeRunBox" Text="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" Padding="9,6"/></StackPanel>
 <StackPanel Grid.Column="2" VerticalAlignment="Bottom"><TextBlock Text="Параметр доступен для NVIDIA под Windows." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap"/></StackPanel>
@@ -240,8 +264,8 @@
 <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,16,0,0">
 <StackPanel>
 <TextBlock Text="СОХРАНЕНИЕ КОНФИГУРАЦИИ" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
-<TextBlock Text="Параметры применяются к следующему запуску и подготовке шейдеров." Foreground="#C6C0D3" FontSize="11" Margin="0,6,0,12"/>
-<Button Content="СОХРАНИТЬ ВСЕ НАСТРОЙКИ" Click="SaveAdvancedSettings_Click" HorizontalAlignment="Left" Background="{DynamicResource Accent}" BorderBrush="#A77BFF" Padding="20,12"/>
+<TextBlock Text="Параметры применяются к следующему запуску и подготовке шейдеров." Foreground="{DynamicResource MutedLight}" FontSize="11" Margin="0,6,0,12"/>
+<Button Content="СОХРАНИТЬ ВСЕ НАСТРОЙКИ" Click="SaveAdvancedSettings_Click" HorizontalAlignment="Left" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Padding="20,12"/>
 </StackPanel>
 </Border>
 <TextBlock Text="Расширенные параметры основаны на документированных настройках среды. Не все игровые функции доступны для каждой версии игры и видеокарты. Сторонние компоненты и их лицензии указаны в юридических уведомлениях проекта." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,14,3,8"/></StackPanel></ScrollViewer></Grid>
@@ -249,7 +273,7 @@
     </Grid>
     </ScrollViewer>
    </Grid>
-   <Border Grid.Row="2" Background="{DynamicResource PanelBg}" CornerRadius="0,0,19,19"><DockPanel Margin="19,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="6" Height="6" Fill="#65D9A5"/><TextBlock Text="  SYSTEM ONLINE" Foreground="{DynamicResource Muted}" FontSize="8" VerticalAlignment="Center"/></StackPanel><TextBlock Text="ARMY  •  INDEPENDENT GAME HUB" Foreground="{DynamicResource Muted}" FontSize="8" VerticalAlignment="Center" HorizontalAlignment="Right"/></DockPanel></Border>
+   <Border Grid.Row="2" Background="{DynamicResource PanelBg}" CornerRadius="0,0,19,19"><DockPanel Margin="19,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="6" Height="6" Fill="{DynamicResource StatusGood}"/><TextBlock Text="  SYSTEM ONLINE" Foreground="{DynamicResource Muted}" FontSize="8" VerticalAlignment="Center"/></StackPanel><TextBlock Text="ARMY  •  INDEPENDENT GAME HUB" Foreground="{DynamicResource Muted}" FontSize="8" VerticalAlignment="Center" HorizontalAlignment="Right"/></DockPanel></Border>
   </Grid>
  </Border>
 </Window>

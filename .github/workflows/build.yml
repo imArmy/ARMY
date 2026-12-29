@@ -2,7 +2,7 @@ name: Build ARMY for Windows # Builds ARMY launcher and Engine foundation
 
 on:
   push:
-    branches: [ main, 'engine/**' ]
+    branches: [ main, 'engine/**', 'development/**' ]
   workflow_dispatch:
 
 permissions:

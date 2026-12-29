@@ -19,6 +19,7 @@ namespace ARMY;
 
 public partial class MainWindow : Window
 {
+    private readonly ArmyCore _armyCore = new();
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
     private string _consoleProfile = "series-s";
@@ -624,39 +625,8 @@ public partial class MainWindow : Window
 
     // Resolve a known game entry point without requiring one hard-coded filename.
     // Never launch an arbitrary helper/updater executable found in the selected folder.
-    private static string? ResolveRuntimeGameExecutable(string selectedDirectory)
-    {
-        if (!Directory.Exists(selectedDirectory)) return null;
-        string[] candidates =
-        {
-            "game_scarlett_master.exe",
-            "GTA6.exe",
-            "GTA6Game.exe",
-            "GTA6-Win64-Shipping.exe",
-            "PlayGTAVI.exe",
-            "game.exe"
-        };
-
-        try
-        {
-            foreach (var name in candidates)
-            {
-                var direct = Path.Combine(selectedDirectory, name);
-                if (File.Exists(direct)) return direct;
-            }
-
-            foreach (var name in candidates)
-            {
-                var match = Directory.EnumerateFiles(selectedDirectory, name, SearchOption.AllDirectories)
-                    .OrderBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar || ch == Path.AltDirectorySeparatorChar))
-                    .FirstOrDefault();
-                if (match is not null) return match;
-            }
-        }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
-        return null;
-    }
+    private static string? ResolveRuntimeGameExecutable(string selectedDirectory) =>
+        GameInstallationInspector.FindExecutable(selectedDirectory);
 
     private void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
     {
@@ -761,9 +731,8 @@ public partial class MainWindow : Window
         }
         try
         {
-            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
-            if (gameExe is null)
-                throw new FileNotFoundException("В выбранной папке не найден поддерживаемый файл запуска. ARMY проверяет game_scarlett_master.exe, GTA6.exe, GTA6Game.exe, GTA6-Win64-Shipping.exe, PlayGTAVI.exe и game.exe. Если в папке только архивы или данные без EXE, сначала нужна совместимая распакованная сборка.");
+            var launchPlan = _armyCore.CreateLaunchPlan(_settings.GameDirectory, _consoleProfile);
+            var gameExe = launchPlan.GameExecutable;
             if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
                 throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
             var gameDirectory = Path.GetDirectoryName(gameExe)!;
@@ -780,11 +749,8 @@ public partial class MainWindow : Window
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            startInfo.ArgumentList.Add("run");
-            startInfo.ArgumentList.Add(gameExe);
-            startInfo.ArgumentList.Add("--execute");
-            startInfo.ArgumentList.Add("--console");
-            startInfo.ArgumentList.Add(_consoleProfile);
+            foreach (var argument in launchPlan.Arguments)
+                startInfo.ArgumentList.Add(argument);
             if (_settings.StreamBudgetMb > 0)
             {
                 startInfo.ArgumentList.Add("--stream-budget");
@@ -806,7 +772,8 @@ public partial class MainWindow : Window
             WindowState = WindowState.Minimized;
             GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
             ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
-            WriteLog("Game launch requested through runtime CLI: " + gameExe + " --console " + _consoleProfile);
+            WriteLog("Game launch planned by ARMY Core through " + launchPlan.Backend.DisplayName +
+                ": " + gameExe + " --console " + _consoleProfile);
         }
         catch (Exception ex)
         {
@@ -1031,10 +998,10 @@ public partial class MainWindow : Window
     {
         var palette = NormalizeTheme(theme) switch
         {
-            "Cyber Blue" => new[] { "#090D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#253A52", "#B8D7F2", "#EAF4FF", "#8BA7C3", "#172B42", "#315C82" },
-            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B", "#382016", "#744326" },
-            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B", "#1D3428", "#35694E" },
-            _ => new[] { "#09090F", "#11111A", "#15141F", "#2B2838", "#9667F4", "#211D30", "#C7B1FF", "#F4F1FA", "#9690A5", "#211B30", "#493763" }
+            "Cyber Blue" => new[] { "#080D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#172B42", "#B8D7F2", "#EAF4FF", "#8BA7C3", "#172B42", "#315C82", "#1A2A3D", "#315C82", "#223C56", "#48A7FF", "#112B48", "#121D2C", "#101824", "#48A7FF", "#65D9A5", "#B8D7F2" },
+            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B", "#382016", "#744326", "#2D1C16", "#744326", "#472A1F", "#FF914D", "#3A2017", "#211613", "#1B1210", "#FF914D", "#65D9A5", "#D8B9A8" },
+            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B", "#1D3428", "#35694E", "#1B3025", "#35694E", "#244334", "#48C78E", "#123324", "#14251C", "#101B15", "#48C78E", "#65D9A5", "#B9E4CD" },
+            _ => new[] { "#08070D", "#101018", "#151320", "#2B2738", "#9465F5", "#1C1928", "#D0B9FF", "#F7F4FC", "#9A93A8", "#211A31", "#4A376A", "#211C30", "#39314C", "#302544", "#8D68C9", "#2B1850", "#191426", "#101018", "#8B5CF6", "#65D9A5", "#B8B0C8" }
         };
         SetBrushColor("AppBg", palette[0]);
         SetBrushColor("PanelBg", palette[1]);
@@ -1047,6 +1014,16 @@ public partial class MainWindow : Window
         SetBrushColor("Muted", palette[8]);
         SetBrushColor("AccentSoft", palette[9]);
         SetBrushColor("AccentBorder", palette[10]);
+        SetBrushColor("ButtonBg", palette[11]);
+        SetBrushColor("ButtonBorder", palette[12]);
+        SetBrushColor("ButtonHover", palette[13]);
+        SetBrushColor("ButtonHoverBorder", palette[14]);
+        SetColorResource("HeroStartColor", palette[15]);
+        SetColorResource("HeroMidColor", palette[16]);
+        SetColorResource("HeroEndColor", palette[17]);
+        SetBrushColor("HeroGlow", palette[18]);
+        SetBrushColor("StatusGood", palette[19]);
+        SetBrushColor("MutedLight", palette[20]);
         Background = (System.Windows.Media.Brush)Resources["AppBg"];
         Foreground = (System.Windows.Media.Brush)Resources["TextColor"];
     }
@@ -1055,6 +1032,11 @@ public partial class MainWindow : Window
     {
         var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
         Resources[key] = new System.Windows.Media.SolidColorBrush(color);
+    }
+
+    private void SetColorResource(string key, string hex)
+    {
+        Resources[key] = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
     }
 
     private void RefreshSettingsControls()

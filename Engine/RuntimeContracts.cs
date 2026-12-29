@@ -108,7 +108,7 @@ public sealed class RuntimeBackendRegistry
 
     public RuntimeBackendRegistry(IEnumerable<IRuntimeBackend>? backends = null)
     {
-        _backends = (backends ?? new IRuntimeBackend[] { new VodkaContinuedBackend() }).ToArray();
+        _backends = (backends ?? new IRuntimeBackend[] { new VodkaContinuedBackend(), new ArmyNativeBackend() }).ToArray();
     }
 
     public IReadOnlyList<IRuntimeBackend> Backends => _backends;
@@ -116,4 +116,24 @@ public sealed class RuntimeBackendRegistry
     public IRuntimeBackend? Find(string id) =>
         _backends.FirstOrDefault(backend =>
             string.Equals(backend.Descriptor.Id, id, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>
+/// Placeholder for the original ARMY compatibility runtime. It is intentionally
+/// non-launchable until the native graphics and system-service layers exist.
+/// </summary>
+public sealed class ArmyNativeBackend : IRuntimeBackend
+{
+    public RuntimeBackendDescriptor Descriptor { get; } = new(
+        "army-native",
+        "ARMY Native",
+        RuntimeBackendStatus.Planned,
+        IsThirdParty: false,
+        Attribution: "Original ARMY project implementation");
+
+    public RuntimePreflightResult Inspect(RuntimeLaunchRequest request) =>
+        new(false, ["ARMY Native is under development and is not a launchable runtime yet."], []);
+
+    public IReadOnlyList<string> BuildArguments(RuntimeLaunchRequest request) =>
+        throw new NotSupportedException("ARMY Native is not implemented yet.");
 }
