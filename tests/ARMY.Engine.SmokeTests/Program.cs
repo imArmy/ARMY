@@ -72,6 +72,45 @@ var checks = new List<(string Name, Action Run)>
         catch (NotSupportedException) { threw = true; }
         Assert(threw, "ARMY Native must not be exposed as a working runtime.");
     })
+    ("Validate guest GPU resource lifetime and command ordering", () =>
+    {
+        var stream = new GuestGpuCommandStream();
+        var result = stream.Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: 4096),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 2, Size: 4096),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 1, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 2, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopyDestination),
+            new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 1, OtherResource: 2, Size: 1024),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 1),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 2)
+        });
+        Assert(result.IsValid && result.CommandsValidated == 7,
+            "A correctly ordered create/transition/copy/destroy stream should validate.");
+    }),
+    ("Reject invalid guest GPU handles, states and out-of-bounds copies", () =>
+    {
+        var stream = new GuestGpuCommandStream();
+        var result = stream.Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 7, Size: 64),
+            new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 7, OtherResource: 99, Offset: 60, Size: 16),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 99)
+        });
+        Assert(!result.IsValid && result.Errors.Count >= 3,
+            "Invalid handles, wrong states and out-of-range operations must be rejected.");
+    }),
+    ("Reject zero-sized and oversized guest GPU allocations", () =>
+    {
+        var stream = new GuestGpuCommandStream();
+        var result = stream.Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: 0),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 2, Size: GuestGpuCommandStream.MaximumBufferBytes + 1)
+        });
+        Assert(!result.IsValid && result.Errors.Count == 2,
+            "Zero-sized and oversized guest allocations must be rejected.");
+    })
 };
 
 var failures = new List<string>();
