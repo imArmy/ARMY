@@ -252,7 +252,7 @@ var checks = new List<(string Name, Action Run)>
     }),
     ("Release imported guest module references when a dependent PE unloads", () =>
     {
-        var bytes = CreatePe32PlusFixture();
+        var bytes = CreatePe32PlusFixtureWithDataSection();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
@@ -339,7 +339,7 @@ var checks = new List<(string Name, Action Run)>
     }),
     ("Roll back guest PE module load when an import is unresolved", () =>
     {
-        var bytes = CreatePe32PlusFixture();
+        var bytes = CreatePe32PlusFixtureWithDataSection();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
@@ -1702,6 +1702,21 @@ foreach (var check in checks)
 
 Console.WriteLine($"ARMY Core smoke tests: {checks.Count - failures.Count}/{checks.Count} passed.");
 if (failures.Count > 0) Environment.ExitCode = 1;
+
+static byte[] CreatePe32PlusFixtureWithDataSection()
+{
+    var image = new byte[0x600];
+    CreatePe32PlusFixture().CopyTo(image, 0);
+    BitConverter.GetBytes((ushort)2).CopyTo(image, 0x86);
+    BitConverter.GetBytes(0x3000u).CopyTo(image, 0xD0);
+    System.Text.Encoding.ASCII.GetBytes(".data").CopyTo(image, 0x1B0);
+    BitConverter.GetBytes(0x100u).CopyTo(image, 0x1B8);
+    BitConverter.GetBytes(0x2000u).CopyTo(image, 0x1BC);
+    BitConverter.GetBytes(0x200u).CopyTo(image, 0x1C0);
+    BitConverter.GetBytes(0x400u).CopyTo(image, 0x1C4);
+    BitConverter.GetBytes(0xC0000040u).CopyTo(image, 0x1D4);
+    return image;
+}
 
 static byte[] CreatePe32PlusFixture(uint sectionCharacteristics = 0x60000020)
 {
