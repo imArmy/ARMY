@@ -15,6 +15,12 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
 - **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
 
+### Guest GPU command stream (first protocol slice)
+
+- **Implemented:** an original, managed guest-command validation layer with bounded command counts and allocation sizes, resource-handle lifetime checks, explicit resource-state transitions, bounded buffer copies, dispatch-dimension checks and render-target validation.
+- **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
+- The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -57,6 +63,12 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 - **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
 - **Shader Pipeline** — shader preparation, caching and validation.
 - **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.\n- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
+
+### Guest GPU command stream (first protocol slice)
+
+- **Implemented:** an original managed validator for a bounded guest command stream. It tracks resource IDs and lifetimes, validates resource-state transitions and copy ranges, and checks dispatch and draw bounds.
+- **Not implemented:** Xbox GPU packet decoding, guest-to-D3D12 command translation, guest virtual-memory mapping, complete texture/format support, shader ISA translation, presentation/swapchain integration or game compatibility.
+- This is a validation boundary for future translation, not a game command processor.
 
 ### Current backend boundary
 
