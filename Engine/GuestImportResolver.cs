@@ -76,6 +76,34 @@ public sealed class GuestImportResolver
         }
     }
 
+    /// <summary>
+    /// Runs the image-release action while holding the registry lock and only
+    /// removes the module when it has no dependents and release succeeds.
+    /// </summary>
+    internal bool TryUnregisterModuleAnd(string moduleName, Func<bool> releaseImage)
+    {
+        if (string.IsNullOrWhiteSpace(moduleName))
+            return false;
+        ArgumentNullException.ThrowIfNull(releaseImage);
+
+        lock (_gate)
+        {
+            var normalized = NormalizeModuleName(moduleName);
+            if (_modules.TryGetValue(normalized, out _) &&
+                (!_moduleReferences.TryGetValue(normalized, out var references) || references != 0))
+                return false;
+
+            if (!releaseImage())
+                return false;
+
+            if (!_modules.ContainsKey(normalized))
+                return true;
+
+            _moduleReferences.Remove(normalized);
+            return _modules.Remove(normalized);
+        }
+    }
+
     public bool TryResolve(GuestImportRequest request, out ulong address)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -145,8 +173,14 @@ public sealed class GuestImportResolver
                 return false;
             }
 
+            if (normalized.Any(name => _moduleReferences[name] == int.MaxValue))
+            {
+                lease = null;
+                return false;
+            }
+
             foreach (var name in normalized)
-                _moduleReferences[name] = checked(_moduleReferences[name] + 1);
+                _moduleReferences[name]++;
             lease = new GuestModuleReferenceLease(this, normalized);
             return true;
         }
