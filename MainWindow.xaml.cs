@@ -1031,10 +1031,10 @@ public partial class MainWindow : Window
     {
         var palette = NormalizeTheme(theme) switch
         {
-            "Cyber Blue" => new[] { "#090D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#253A52", "#B8D7F2", "#EAF4FF", "#8BA7C3" },
-            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B" },
-            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B" },
-            _ => new[] { "#09090F", "#11111A", "#15141F", "#2B2838", "#9667F4", "#211D30", "#C7B1FF", "#F4F1FA", "#9690A5" }
+            "Cyber Blue" => new[] { "#090D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#253A52", "#B8D7F2", "#EAF4FF", "#8BA7C3", "#172B42", "#315C82" },
+            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B", "#382016", "#744326" },
+            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B", "#1D3428", "#35694E" },
+            _ => new[] { "#09090F", "#11111A", "#15141F", "#2B2838", "#9667F4", "#211D30", "#C7B1FF", "#F4F1FA", "#9690A5", "#211B30", "#493763" }
         };
         SetBrushColor("AppBg", palette[0]);
         SetBrushColor("PanelBg", palette[1]);
@@ -1045,6 +1045,8 @@ public partial class MainWindow : Window
         SetBrushColor("AccentText", palette[6]);
         SetBrushColor("TextColor", palette[7]);
         SetBrushColor("Muted", palette[8]);
+        SetBrushColor("AccentSoft", palette[9]);
+        SetBrushColor("AccentBorder", palette[10]);
         Background = (System.Windows.Media.Brush)Resources["AppBg"];
         Foreground = (System.Windows.Media.Brush)Resources["TextColor"];
     }
