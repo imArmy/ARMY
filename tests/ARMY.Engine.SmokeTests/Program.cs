@@ -84,6 +84,25 @@ var checks = new List<(string Name, Action Run)>
         Assert(mapped.Unmap() && memory.AllocatedBytes == 0,
             "Unmapping must release all guest allocations.");
     }),
+    ("Reject PE image-base collisions without disturbing existing memory", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var reserved = memory.Allocate(GuestAddressSpace.PageSize,
+            preferredAddress: 0x0000000140000000UL);
+        var result = new GuestPeImageMapper().Map(CreatePe32PlusFixture(), memory);
+        Assert(!result.Success && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "A preferred-base collision must fail without leaking or freeing another region.");
+        Assert(memory.Free(reserved), "The pre-existing guest allocation should remain intact.");
+    }),
+    ("Reject PE sections that point beyond the file", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x3F0u).CopyTo(bytes, 0x19C);
+        var result = new GuestPeImageMapper().Map(bytes, memory);
+        Assert(!result.Success && memory.AllocatedBytes == 0,
+            "Out-of-file section data must be rejected before mapping.");
+    }),
     ("Reject writable-executable PE sections", () =>
     {
         var memory = new GuestAddressSpace();
