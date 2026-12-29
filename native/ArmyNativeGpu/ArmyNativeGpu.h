@@ -7,7 +7,26 @@
 #define ARMY_NATIVE_GPU_API extern "C" __declspec(dllimport)
 #endif
 
-// Stable C ABI. Returns 1 when the supplied buffer is too small,
+// Opaque native objects. Their layout is private to the DLL.
+typedef struct ArmyNativeContext ArmyNativeContext;
+typedef struct ArmyNativeBuffer ArmyNativeBuffer;
+
+// ABI version 1. Probe returns 1 when the output buffer is too small,
 // 0 on success, and a negative value on an API/initialization error.
 ARMY_NATIVE_GPU_API uint32_t ArmyNative_GetAbiVersion(void);
 ARMY_NATIVE_GPU_API int32_t ArmyNative_ProbeD3D12(char* jsonBuffer, uint32_t capacity, uint32_t* requiredBytes);
+
+// adapterIndex selects a hardware adapter from DXGI high-performance order.
+// Use UINT32_MAX to request the WARP software adapter (useful for diagnostics/tests).
+// Functions return 0 on success or a failing HRESULT as int32_t.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_CreateContext(uint32_t adapterIndex, ArmyNativeContext** context);
+ARMY_NATIVE_GPU_API void ArmyNative_DestroyContext(ArmyNativeContext* context);
+
+// heapType: 0 = DEFAULT (GPU local), 1 = UPLOAD (CPU writable), 2 = READBACK (CPU readable).
+ARMY_NATIVE_GPU_API int32_t ArmyNative_CreateBuffer(ArmyNativeContext* context, uint64_t sizeBytes, uint32_t heapType, ArmyNativeBuffer** buffer);
+ARMY_NATIVE_GPU_API int32_t ArmyNative_WriteUploadBuffer(ArmyNativeBuffer* buffer, const void* data, uint64_t sizeBytes);
+ARMY_NATIVE_GPU_API void ArmyNative_DestroyBuffer(ArmyNativeBuffer* buffer);
+
+// Submits an empty DIRECT command list and waits for its fence.
+// This validates queue submission and GPU synchronization; it is not game command translation.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeoutMs, uint64_t* completedFenceValue);
