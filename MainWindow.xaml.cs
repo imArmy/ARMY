@@ -465,8 +465,8 @@ public partial class MainWindow : Window
         startInfo.Environment["LARP_FSR_PATH"] = Path.Combine(runtimeDirectory, "fsr");
 
         var bounds = Forms.Screen.PrimaryScreen?.Bounds;
-        if (bounds is not null && bounds.Width > 0 && bounds.Height > 0)
-            startInfo.Environment["LARP_RESOLUTION"] = $"{bounds.Width}x{bounds.Height}";
+        if (bounds is { Width: > 0, Height: > 0 } screenBounds)
+            startInfo.Environment["LARP_RESOLUTION"] = $"{screenBounds.Width}x{screenBounds.Height}";
         startInfo.Environment["LARP_FRAME_RATE"] = "60";
 
         var mfg = Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll");
