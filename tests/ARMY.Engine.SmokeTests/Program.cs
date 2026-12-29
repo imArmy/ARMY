@@ -286,6 +286,29 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.AllocatedBytes == 0,
             "Loading and unloading the module must leave no guest allocations behind.");
     }),
+    ("Roll back guest PE module load when an import is unresolved", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
+        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x388);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x390);
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x350);
+        System.Text.Encoding.ASCII.GetBytes("MissingKernelService\0").CopyTo(bytes, 0x352);
+
+        var memory = new GuestAddressSpace();
+        var resolver = new GuestImportResolver();
+        var result = new GuestPeModuleLoader().Load(bytes, memory, resolver, "sample.exe");
+        Assert(!result.Success && result.Module is null,
+            "A module with an unresolved import must not be reported as loaded.");
+        Assert(memory.AllocatedBytes == 0 && resolver.RegisteredModuleCount == 0,
+            "Failed guest module loading must release all allocations and remove its export registration.");
+    }),
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
