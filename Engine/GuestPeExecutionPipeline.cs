@@ -36,7 +36,8 @@ public sealed class GuestPeExecutionPipeline
         IReadOnlyList<ulong>? integerArguments = null,
         int maximumInstructions = 100_000,
         ulong? loadAddress = null,
-        int stackSize = GuestThreadContext.DefaultStackSize)
+        int stackSize = GuestThreadContext.DefaultStackSize,
+        GuestServiceDispatcher? services = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -63,7 +64,7 @@ public sealed class GuestPeExecutionPipeline
                 using (var thread = GuestThreadContext.Create(
                            memory, image.EntryPoint, integerArguments, stackSize))
                 {
-                    execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions);
+                    execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions, services);
                 }
 
                 if (!execution.Success && execution.Error is not null)
