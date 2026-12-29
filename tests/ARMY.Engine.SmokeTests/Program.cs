@@ -909,6 +909,62 @@ var checks = new List<(string Name, Action Run)>
         Assert((result.Context.Rflags & (1UL << 10)) != 0,
             "Arithmetic flag updates must preserve unrelated control flags.");
     }),
+    ("Execute AMD64 32-bit MOV, ADD and conditional branch semantics", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0xB8, 0xFF, 0xFF, 0xFF, 0xFF, // MOV EAX, 0xFFFFFFFF (zero extends RAX)
+            0xBB, 0x01, 0, 0, 0,         // MOV EBX, 1
+            0x48, 0x89, 0xC1,            // MOV RCX, RAX
+            0x01, 0xD8,                  // ADD EAX, EBX
+            0x74, 0x02,                  // JZ +2 (skip NOP)
+            0x90,                        // NOP
+            0xC3                         // RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 6,
+            "The 32-bit arithmetic and conditional branch sequence should return successfully.");
+        Assert(result.Context.Rax == 0 && result.Context.Rcx == 0xFFFFFFFFUL,
+            "32-bit writes must zero-extend while preserving the previous 64-bit register value.");
+        Assert((result.Context.Rflags & (1UL << 6)) != 0,
+            "32-bit ADD must set ZF when the result wraps to zero.");
+    }),
+    ("Execute AMD64 32-bit stack-relative memory operations", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0xB8, 0xEF, 0xBE, 0xAD, 0xDE, // MOV EAX, 0xDEADBEEF
+            0x89, 0x44, 0x24, 0x08,       // MOV [RSP+8], EAX
+            0x8B, 0x4C, 0x24, 0x08,       // MOV ECX, [RSP+8]
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 6);
+        Assert(result.Success && result.InstructionsExecuted == 4 &&
+               result.Context.Rax == 0xDEADBEEFUL && result.Context.Rcx == 0xDEADBEEFUL,
+            "32-bit MOV register/memory operands did not preserve the expected zero-extended values.");
+        Assert(memory.ReadUInt32(initialRsp + 8) == 0xDEADBEEFu,
+            "32-bit MOV memory write did not update the guest stack slot.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
