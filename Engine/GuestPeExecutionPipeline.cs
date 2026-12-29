@@ -93,8 +93,10 @@ public sealed class GuestPeExecutionPipeline
         }
         finally
         {
-            cleanupSucceeded = image.Unmap() && memory.AllocatedBytes == baselineAllocatedBytes;
-            dependencyLease?.Dispose();
+            var imageReleased = image.Unmap();
+            cleanupSucceeded = imageReleased && memory.AllocatedBytes == baselineAllocatedBytes;
+            if (imageReleased)
+                dependencyLease?.Dispose();
         }
 
         return new(execution?.Success == true, image.ImageBase, execution,
