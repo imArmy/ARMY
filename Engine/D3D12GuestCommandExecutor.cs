@@ -49,28 +49,36 @@ public static class D3D12GuestCommandExecutor
         if (initialData is null || initialData.Count == 0)
             return Array.Empty<string>();
 
-        var sizes = new Dictionary<uint, ulong>();
+        var capacities = new Dictionary<uint, List<ulong>>();
         foreach (var command in plan.Commands)
         {
-            if (command.Kind == D3D12PlannedCommandKind.CreateBuffer)
-                sizes[command.Resource] = command.Size;
-            else if (command.Kind == D3D12PlannedCommandKind.DestroyResource)
-                sizes.Remove(command.Resource);
+            if (command.Kind != D3D12PlannedCommandKind.CreateBuffer)
+                continue;
+            if (!capacities.TryGetValue(command.Resource, out var resourceCapacities))
+                capacities.Add(command.Resource, resourceCapacities = new List<ulong>());
+            resourceCapacities.Add(command.Size);
         }
 
         var errors = new List<string>();
         foreach (var entry in initialData)
         {
-            if (!sizes.TryGetValue(entry.Key, out var capacity))
+            if (!capacities.TryGetValue(entry.Key, out var resourceCapacities))
             {
-                errors.Add($"Initial data references resource {entry.Key}, which is not alive at the end of the command plan.");
+                errors.Add($"Initial data references resource {entry.Key}, which is never created by the command plan.");
                 continue;
             }
 
             if (entry.Value is null)
+            {
                 errors.Add($"Initial data for resource {entry.Key} is null.");
-            else if ((ulong)entry.Value.Length > capacity)
-                errors.Add($"Initial data for resource {entry.Key} is {entry.Value.Length} bytes, exceeding its {capacity}-byte buffer.");
+                continue;
+            }
+
+            foreach (var capacity in resourceCapacities)
+            {
+                if ((ulong)entry.Value.Length > capacity)
+                    errors.Add($"Initial data for resource {entry.Key} is {entry.Value.Length} bytes, exceeding a {capacity}-byte allocation.");
+            }
         }
 
         return errors;
