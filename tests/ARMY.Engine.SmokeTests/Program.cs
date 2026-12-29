@@ -853,6 +853,36 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rax == 0x1020304050607080UL,
             "RIP-relative addressing should load the value located after the RET instruction.");
     }),
+    ("Execute AMD64 SIB scaled-index memory addressing", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0xB8, 0x02, 0, 0, 0, 0, 0, 0, 0, // MOV RAX, 2
+            0x48, 0xBB, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, // MOV RBX, imm64
+            0x48, 0x89, 0x5C, 0x84, 0x10, // MOV [RSP+RAX*4+16], RBX
+            0x48, 0x8B, 0x4C, 0x84, 0x10, // MOV RCX, [RSP+RAX*4+16]
+            0x48, 0x8D, 0x54, 0x84, 0x10, // LEA RDX, [RSP+RAX*4+16]
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 128;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        var expectedAddress = initialRsp + 24;
+        Assert(result.Success && result.InstructionsExecuted == 6,
+            "AMD64 SIB-scaled MOV/LEA should execute and return successfully.");
+        Assert(result.Context.Rcx == 0x1122334455667788UL && result.Context.Rdx == expectedAddress,
+            "SIB scaled-index addressing produced an incorrect register or effective address.");
+        Assert(memory.ReadUInt64(expectedAddress) == 0x1122334455667788UL,
+            "SIB-scaled memory write did not update the expected guest address.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
