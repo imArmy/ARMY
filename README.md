@@ -19,7 +19,7 @@
 
 ## What is ARMY?
 
-ARMY is a community-made desktop launcher designed to bring your GTA VI setup, game start, and save files together in one place. Select the installed game folder; ARMY searches it for a likely game executable and launches the detected file from ARMY, choose your save-game directory, and manage backups and imported files without digging through Windows folders.
+ARMY is a community-made desktop launcher designed to bring your GTA VI setup, game start, and save files together in one place. Select the installed game folder; ARMY searches it for a likely game executable and launches the detected file from ARMY, use ARMY's automatically created save workspace from the first launch, optionally change its location, and manage backups and imported files without digging through Windows folders.
 
 ARMY does not provide the game itself. You must own and install a legitimate copy through an authorized source, and use only game files already present on your PC.
 
@@ -29,7 +29,7 @@ ARMY does not provide the game itself. You must own and install a legitimate cop
 | --- | --- |
 | **Game path selection** | Select the game's installation folder; ARMY searches for a likely GTA executable and remembers the folder. |
 | **Launch from ARMY** | Starts the selected executable using its game directory as the working folder. |
-| **Save directory** | Choose the folder where your game stores saves and open it directly in Explorer. |
+| **Default save workspace** | ARMY automatically creates `%LOCALAPPDATA%\\ARMY\\Saves` on first launch. You can change this path whenever you want. |
 | **Import / replace saves** | Import a save file. If a same-named file exists, ARMY backs it up first. |
 | **Local settings** | Stores selected paths in your Windows user profile. |
 | **Diagnostic log** | Keeps a local log to help troubleshoot launcher issues. |
@@ -65,10 +65,10 @@ No Python, Visual Studio, or separate .NET runtime is required to run the publis
 1. Install GTA VI from an authorized source.
 2. Open ARMY and select the main folder where the game is installed. ARMY searches inside it for a likely GTA executable.
 3. Press **Play** to start the selected executable.
-4. Open **Saves**, select the game's save directory, and use **Open folder** whenever you need it.
+4. Open **Saves**. ARMY has already created its own save workspace; use **Change path** if you want to move it elsewhere.
 5. To import a save, select its file. If a same-named file already exists, ARMY creates a timestamped backup before replacing it.
 
-**Important:** Save formats and locations depend on the game version and launch environment. Choose the correct save directory and use compatible save files. Close the game before replacing saves. The current preview does not automatically discover the save directory.
+**Important:** Save formats and locations depend on the game version and launch environment. Choose the correct save directory and use compatible save files. Close the game before replacing saves. The default ARMY workspace is not automatically linked to the game's real save directory; set the correct game save location yourself if you want to replace in-game saves.
 
 ## System requirements
 
@@ -95,7 +95,7 @@ ARMY stores its settings, logs, and save backups under:
 
 **%LOCALAPPDATA%\ARMY\**
 
-Selected game and save paths are stored locally in settings.json. The current preview does not require an ARMY account.
+Selected game and save paths are stored locally in settings.json. ARMY creates its default save workspace at `%LOCALAPPDATA%\\ARMY\\Saves`. The current preview does not require an ARMY account.
 
 ## Intellectual property, trademarks, and disclaimer
 
@@ -111,7 +111,7 @@ See [LEGAL.md](LEGAL.md) for additional information.
 
 ## Project status
 
-**Preview v0.2.0.** The current build can select and remember the game installation folder, search it for a likely GTA executable, launch the detected file, and remember the save directory, open the selected save directory, and import a save file with a backup of an overwritten same-named file. It does not yet verify that the selected executable is GTA VI, discover saves automatically, compile shaders, integrate a compatibility runtime, or guarantee that a given game setup will work.
+**Preview v0.2.0.** The current build can select and remember the game installation folder, search it for a likely GTA executable, launch the detected file, and create a default save workspace automatically (with an option to change its path), open that workspace, and import a save file with a backup of an overwritten same-named file. It does not yet verify that the selected executable is GTA VI, discover saves automatically, compile shaders, integrate a compatibility runtime, or guarantee that a given game setup will work.
 
 ## Contributing
 
