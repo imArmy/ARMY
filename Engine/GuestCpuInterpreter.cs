@@ -179,15 +179,32 @@ public sealed class GuestCpuInterpreter
                     return Success(updated, 10);
                 }
 
-                if (operation is 0x89 or 0x8B or 0x01 or 0x03 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85)
+                if (operation is 0x89 or 0x8B or 0x8D or 0x01 or 0x03 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85)
                 {
                     var instruction = memory.ReadExecutable(context.Rip, 3);
                     var modRm = instruction[2];
-                    if ((modRm >> 6) != 3)
-                        return Unsupported(context, "AMD64 register-only instruction does not accept a memory operand in this interpreter.");
-
                     var reg = ((modRm >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
                     var rm = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+
+                    if ((modRm >> 6) != 3)
+                    {
+                        if (operation is not (0x89 or 0x8B or 0x8D))
+                            return Unsupported(context, "AMD64 arithmetic memory operands are not supported yet.");
+
+                        var effective = DecodeEffectiveAddress(memory, context, rex, modRm);
+                        var updatedMemory = context with { Rip = checked(context.Rip + (ulong)effective.InstructionLength) };
+                        if (operation == 0x89)
+                            memory.WriteUInt64(effective.Address, GetRegister(context, reg));
+                        else if (operation == 0x8B)
+                            updatedMemory = SetRegister(updatedMemory, reg, memory.ReadUInt64(effective.Address));
+                        else
+                            updatedMemory = SetRegister(updatedMemory, reg, effective.Address);
+                        return Success(updatedMemory, effective.InstructionLength);
+                    }
+
+                    if (operation == 0x8D)
+                        return Unsupported(context, "LEA requires a memory addressing form.");
+
                     var left = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? reg : rm);
                     var right = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? rm : reg);
                     var updated = context with { Rip = checked(context.Rip + 3) };
@@ -321,6 +338,70 @@ public sealed class GuestCpuInterpreter
         {
             return Unsupported(context, "Guest instruction access failed: " + ex.Message);
         }
+    }
+
+    private readonly record struct GuestEffectiveAddress(ulong Address, int InstructionLength);
+
+    private static GuestEffectiveAddress DecodeEffectiveAddress(
+        GuestAddressSpace memory, GuestCpuContext context, byte rex, byte modRm)
+    {
+        var mode = modRm >> 6;
+        if (mode == 3)
+            throw new InvalidOperationException("Register mode has no effective memory address.");
+
+        var cursor = 3; // REX prefix + opcode + ModRM
+        var rm = modRm & 7;
+        var hasBase = true;
+        var ripRelative = false;
+        ulong baseValue = 0;
+        ulong indexValue = 0;
+        var scale = 1;
+
+        if (rm == 4)
+        {
+            var sib = memory.ReadExecutable(checked(context.Rip + (ulong)cursor), 1)[0];
+            cursor++;
+            scale = 1 << (sib >> 6);
+            var index = (sib >> 3) & 7;
+            var baseRegister = sib & 7;
+            if (index != 4 || (rex & 0x02) != 0)
+            {
+                var extendedIndex = index | ((rex & 0x02) != 0 ? 8 : 0);
+                indexValue = checked(GetRegister(context, extendedIndex) * (ulong)scale);
+            }
+
+            if (mode == 0 && baseRegister == 5)
+                hasBase = false;
+            else
+                baseValue = GetRegister(context, baseRegister | ((rex & 0x01) != 0 ? 8 : 0));
+        }
+        else if (mode == 0 && rm == 5)
+        {
+            hasBase = false;
+            ripRelative = true;
+        }
+        else
+        {
+            baseValue = GetRegister(context, rm | ((rex & 0x01) != 0 ? 8 : 0));
+        }
+
+        var displacementSize = mode == 1 ? 1 : mode == 2 || !hasBase ? sizeof(int) : 0;
+        long displacement = 0;
+        if (displacementSize == 1)
+            displacement = unchecked((sbyte)memory.ReadExecutable(checked(context.Rip + (ulong)cursor), 1)[0]);
+        else if (displacementSize == sizeof(int))
+            displacement = BitConverter.ToInt32(memory.ReadExecutable(checked(context.Rip + (ulong)cursor), sizeof(int)), 0);
+        cursor += displacementSize;
+
+        var address = hasBase ? baseValue : 0UL;
+        if (ripRelative)
+            address = checked(context.Rip + (ulong)cursor);
+        address = checked(address + indexValue);
+        address = displacement >= 0
+            ? checked(address + (ulong)displacement)
+            : checked(address - (ulong)(-displacement));
+
+        return new GuestEffectiveAddress(address, cursor);
     }
 
     private const ulong CarryFlag = 1UL << 0;
