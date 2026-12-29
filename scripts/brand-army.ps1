@@ -532,6 +532,9 @@ $releaseBuildText = Get-Content -LiteralPath $releaseBuildPath -Raw -Encoding UT
 $releaseBuildText = $releaseBuildText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
 $releaseBuildText = $releaseBuildText.Replace('vodka-continued-win64', 'army-core-win64')
 $releaseBuildText = $releaseBuildText.Replace('Vodka-Continued-Setup.exe', 'ARMY-Setup.exe')
+$releaseBuildText = $releaseBuildText.Replace("'^(vodka-native\.exe|", "'^(ARMY-NATIVE-FPS\.exe|")
+$releaseBuildText = $releaseBuildText.Replace('Copy-Item -LiteralPath (Join-Path $nativeOut $name) -Destination (Join-Path $payload "native/$name")', '$nativePackageName = if ($name -eq ''vodka-native.exe'') { ''ARMY-NATIVE-FPS.exe'' } else { $name }' + [Environment]::NewLine + '        Copy-Item -LiteralPath (Join-Path $nativeOut $name) -Destination (Join-Path $payload "native/$nativePackageName")')
+$releaseBuildText = $releaseBuildText.Replace('@($nativePrograms | ForEach-Object { "native/$_" })', '@($nativePrograms | ForEach-Object { if ($_ -eq ''vodka-native.exe'') { ''native/ARMY-NATIVE-FPS.exe'' } else { "native/$_" } })')
 Set-Content -LiteralPath $releaseBuildPath -Value $releaseBuildText -Encoding UTF8
 
 # Profiles use only setting values already supported by the runtime.
@@ -551,6 +554,13 @@ $platformMetadata = $platformMetadata.Replace('vodka-continued-win64.zip', 'ARMY
 Set-Content -LiteralPath $platformMetadataPath -Value $platformMetadata -Encoding UTF8
 
 
+$changeLogPath = Join-Path $root 'CHANGELOG.md'
+$changeLogText = Get-Content -LiteralPath $changeLogPath -Raw -Encoding UTF8
+$changeLogText = $changeLogText.Replace('Vodka Continued', 'ARMY')
+$changeLogText = $changeLogText.Replace('VODKA', 'ARMY')
+$changeLogText = $changeLogText.Replace('vodka-continued', 'army-core')
+$changeLogText = $changeLogText.Replace('vodka-native.exe', 'ARMY-NATIVE-FPS.exe')
+Set-Content -LiteralPath $changeLogPath -Value $changeLogText -Encoding UTF8
 $nativeReadmePath = Join-Path $root 'native\README.md'
 $nativeReadmeText = Get-Content -LiteralPath $nativeReadmePath -Raw -Encoding UTF8
 $nativeReadmeText = $nativeReadmeText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
