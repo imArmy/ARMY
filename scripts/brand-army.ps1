@@ -140,6 +140,14 @@ Get-ChildItem -LiteralPath (Join-Path $root 'launcher\\src') -Recurse -Filter '*
     Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
 }
 
+# Backend diagnostics may still originate in the unmodified runtime. Brand them
+# before the English fast path so no upstream name leaks into visible errors.
+$backendTextPath = Join-Path $root 'launcher\\src\\backend-text.ts'
+$backendText = Get-Content -LiteralPath $backendTextPath -Raw -Encoding UTF8
+$backendReplacement = 'export function backendText(source: string): string {' + [Environment]::NewLine + "  source = source.replaceAll('Vodka Continued', 'ARMY').replaceAll('VODKA', 'ARMY')"
+$backendText = $backendText.Replace('export function backendText(source: string): string {', $backendReplacement)
+Set-Content -LiteralPath $backendTextPath -Value $backendText -Encoding UTF8
+
 
 # Carry the ARMY brand and palette into the in-game F9/F10 overlay.
 $overlayBrandFiles = @(
