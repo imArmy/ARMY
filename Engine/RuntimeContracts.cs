@@ -83,9 +83,9 @@ public sealed class VodkaContinuedBackend : IRuntimeBackend
             var cli = Path.Combine(request.RuntimeDirectory, "vodka-continued.exe");
             var launcher = Path.Combine(request.RuntimeDirectory, "vodka-continued-launcher.exe");
             if (!File.Exists(cli))
-                errors.Add("The compatibility runtime CLI is missing: " + cli);
+                errors.Add("ARMY Compatibility Runtime command-line component is missing.");
             if (!File.Exists(launcher))
-                errors.Add("The compatibility runtime launcher is missing: " + launcher);
+                errors.Add("ARMY Compatibility Runtime launcher component is missing.");
         }
 
         return new RuntimePreflightResult(errors.Count == 0, errors, warnings);
