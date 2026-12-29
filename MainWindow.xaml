@@ -168,6 +168,19 @@
 <ComboBox x:Name="ThemeBox" SelectedValuePath="Tag" SelectionChanged="ThemeBox_SelectionChanged" Width="260" HorizontalAlignment="Left">
 <ComboBoxItem Content="Violet Night · чёрный / фиолетовый" Tag="Violet Night"/><ComboBoxItem Content="Cyber Blue · графит / синий" Tag="Cyber Blue"/><ComboBoxItem Content="Sunset · чёрный / оранжевый" Tag="Sunset"/><ComboBoxItem Content="Emerald · тёмный / зелёный" Tag="Emerald"/>
 </ComboBox><TextBlock Text="Выбор сохраняется автоматически." Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,8,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,16">
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <StackPanel>
+   <TextBlock Text="ARMY ENGINE  /  CORE FOUNDATION" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
+   <TextBlock Text="Собственное ядро ARMY" Foreground="{DynamicResource TextColor}" FontSize="17" FontWeight="Bold" Margin="0,6,0,4"/>
+   <TextBlock Text="Инспектор игровой папки, проверка запуска и построение launch plan уже вынесены в ARMY Core. Собственный графический runtime и внутриигровой интерфейс находятся в разработке." Foreground="{DynamicResource MutedLight}" FontSize="10" TextWrapping="Wrap" LineHeight="16" MaxWidth="720"/>
+  </StackPanel>
+  <Border Grid.Column="1" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="9" Padding="10,7" VerticalAlignment="Center">
+   <TextBlock Text="CORE ACTIVE" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
+  </Border>
+ </Grid>
+</Border>
 <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,16">
 <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel><TextBlock Text="ARMY PERFORMANCE CENTER  /  01" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
