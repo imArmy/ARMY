@@ -401,8 +401,13 @@ public partial class MainWindow : Window
         var shadersReady = shaderDirectory is not null &&
             Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).Any();
         var dlssReady = File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"));
+        var streamlineReady = File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"));
+        var fsrReady = File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"));
+        var xessReady = File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"));
+        var sdlReady = File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"));
         var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
-        if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady) return;
+        if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady &&
+            streamlineReady && fsrReady && xessReady && sdlReady) return;
 
         var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
         if (!File.Exists(script))
@@ -428,7 +433,7 @@ public partial class MainWindow : Window
         // PowerShell -File binds -Components as one comma-separated value.
         // Passing each component as a separate argument makes the remaining
         // names (for example "DLSS") look like unexpected positional arguments.
-        startInfo.ArgumentList.Add("D3D12,DLSS,Streamline,MFG,FSR,SDL3");
+        startInfo.ArgumentList.Add("D3D12,DLSS,Streamline,MFG,FSR,XeSS,SDL3");
         startInfo.ArgumentList.Add("-Destination");
         startInfo.ArgumentList.Add(runtimeDirectory);
 
@@ -447,7 +452,15 @@ public partial class MainWindow : Window
         var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
         if (verifiedShaderDirectory is null || !Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).Any())
             throw new InvalidOperationException("Не удалось найти каталог заменённых шейдеров (shaders\\replace или shader-replace).");
-        File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, SDL3");
+        var missing = new List<string>();
+        if (!File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"))) missing.Add("DLSS");
+        if (!File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"))) missing.Add("Streamline");
+        if (!File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
+        if (!File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"))) missing.Add("XeSS");
+        if (!File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"))) missing.Add("SDL3");
+        if (missing.Count > 0)
+            throw new InvalidOperationException("Установщик завершился, но не найдены файлы компонентов: " + string.Join(", ", missing));
+        File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, XeSS, SDL3");
         SidebarRuntimeText.Text = "Графические компоненты готовы";
     }
 
