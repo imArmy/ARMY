@@ -765,6 +765,15 @@ public partial class MainWindow : Window
                 GameStatusText.Text = "Обнаружена консольная сборка Xbox/GDK. Нужен собственный загрузчик ARMY Native.";
                 GameSessionStatusText.Text = "Запуск остановлен: формат Xbox/GDK ещё не поддерживается.";
                 WriteLog(summary);
+                if (xboxLayout.GameOsXvdHeader is { IsRecognized: true } xvdHeader)
+                {
+                    WriteLog($"XVD header: version={xvdHeader.FormatVersion}, driveSize={xvdHeader.VirtualDriveSize}, type={xvdHeader.XvdType}, contentType={xvdHeader.ContentType}, blockSize={xvdHeader.BlockSize}.");
+                    if (xvdHeader.ContentId is not null) WriteLog("XVD Content ID: " + xvdHeader.ContentId);
+                }
+                else if (xboxLayout.HasGameOsXvd)
+                {
+                    WriteLog("XVD header inspection: " + string.Join(" ", xboxLayout.GameOsXvdHeader?.Errors ?? []));
+                }
                 foreach (var warning in xboxLayout.Warnings) WriteLog("Xbox package: " + warning);
                 MessageBox.Show(
                     summary + Environment.NewLine + Environment.NewLine +
