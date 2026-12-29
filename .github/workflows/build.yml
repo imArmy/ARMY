@@ -91,8 +91,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: vendor/vodka-continued/launcher/pnpm-lock.yaml
       - name: Apply ARMY branding
         shell: pwsh
         run: ./scripts/brand-army.ps1
