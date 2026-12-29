@@ -50,7 +50,8 @@ public sealed class GuestMappedImage
 public sealed record GuestPeMapResult(
     bool Success,
     GuestMappedImage? Image,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors,
+    IReadOnlyList<string> Limitations);
 
 /// <summary>
 /// Maps a bounded AMD64 PE32+ image into isolated guest memory.
@@ -233,7 +234,13 @@ public sealed class GuestPeImageMapper
             var entryPoint = checked(imageBase + entryRva);
             var image = new GuestMappedImage(memory, imageBase, entryPoint,
                 sizeOfImage, allocations.ToArray(), mappedSections.ToArray());
-            return new GuestPeMapResult(true, image, []);
+            return new GuestPeMapResult(true, image, [],
+            [
+                "Import address tables are not resolved.",
+                "Base relocations are not applied; the image must map at its preferred base.",
+                "TLS callbacks, load-config processing and loader notifications are not executed.",
+                "Guest code is never executed by this mapper."
+            ]);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OutOfMemoryException or AccessViolationException or OverflowException)
         {
@@ -243,7 +250,7 @@ public sealed class GuestPeImageMapper
         }
     }
 
-    private static GuestPeMapResult Failure(string error) => new(false, null, [error]);
+    private static GuestPeMapResult Failure(string error) => new(false, null, [error], []);
 
     private static bool Fits(int length, ulong offset, ulong count) =>
         offset <= (ulong)length && count <= (ulong)length - offset;
