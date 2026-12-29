@@ -15,6 +15,7 @@ public sealed record XboxPackageLayoutReport(
     bool HasAppxManifest,
     string? PackageName,
     string? ProcessorArchitecture,
+    XvdHeaderInspection? GameOsXvdHeader,
     IReadOnlyList<XboxPackageApplication> Applications,
     IReadOnlyList<string> TopLevelFiles,
     IReadOnlyList<string> ExecutableCandidates,
@@ -40,7 +41,7 @@ public sealed class XboxPackageLayoutInspector
 
         var root = Path.GetFullPath(directory);
         if (!Directory.Exists(root))
-            return new XboxPackageLayoutReport(root, false, false, false, null, null,
+            return new XboxPackageLayoutReport(root, false, false, false, null, null, null,
                 [], [], [], ["The selected directory does not exist."]);
 
         var warnings = new List<string>();
@@ -66,6 +67,7 @@ public sealed class XboxPackageLayoutInspector
         var gameConfig = FindFile(root, files, "MicrosoftGame.Config");
         var appxManifest = FindFile(root, files, "AppxManifest.xml")
                            ?? FindFile(root, files, "appxmanifest");
+        var xvdHeader = xvd is null ? null : new XvdHeaderInspector().Inspect(xvd);
 
         string? packageName = null;
         string? architecture = null;
@@ -118,8 +120,10 @@ public sealed class XboxPackageLayoutInspector
                 executableCandidates.Add(name);
         }
 
-        if (xvd is not null)
-            warnings.Add("gameos.xvd was detected but not mounted or decoded; its internal filesystem and executable modules remain unknown.");
+        if (xvd is not null && xvdHeader?.IsRecognized == true)
+            warnings.Add("gameos.xvd header metadata was read, but its payload was not decrypted, mounted, or decoded; internal files remain unknown.");
+        else if (xvd is not null)
+            warnings.Add("gameos.xvd was detected, but its XVD header could not be recognized; internal files remain unknown.");
         if (applications.Any(a => !string.IsNullOrWhiteSpace(a.Executable)))
             warnings.Add("Manifest executable paths are declarations only; the referenced files have not been validated or executed.");
         if (executableCandidates.Count == 0)
@@ -127,7 +131,7 @@ public sealed class XboxPackageLayoutInspector
 
         return new XboxPackageLayoutReport(
             root, xvd is not null, gameConfig is not null, appxManifest is not null,
-            packageName, architecture, applications, files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+            packageName, architecture, xvdHeader, applications, files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
             executableCandidates.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(), warnings);
     }
 
