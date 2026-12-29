@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         RefreshPaths();
+        RefreshSettingsControls();
         SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
             ? "Компоненты запуска ещё не установлены"
             : "Компоненты запуска готовы";
@@ -53,11 +54,14 @@ public partial class MainWindow : Window
         {
             var bounds = Forms.Screen.PrimaryScreen?.Bounds;
             var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
-            _consoleProfile = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
+            var recommendedConsole = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
                 ? "series-s" : "series-x";
-            _shaderPrepareMode = (snapshot.RamGb > 0 && snapshot.RamGb < 16) || (snapshot.VramGb > 0 && snapshot.VramGb < 8)
+            var recommendedShaderMode = (snapshot.RamGb > 0 && snapshot.RamGb < 16) || (snapshot.VramGb > 0 && snapshot.VramGb < 8)
                 ? "fast"
                 : snapshot.RamGb >= 32 && snapshot.VramGb >= 12 ? "full" : "balanced";
+            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : recommendedConsole;
+            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : recommendedShaderMode;
+            RefreshSettingsControls();
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
             SystemRamText.Text = snapshot.Ram;
@@ -313,7 +317,9 @@ public partial class MainWindow : Window
         var cli = FindRuntimeFile("vodka-continued.exe");
         if (launcher is not null && cli is not null)
         {
-            var existingDirectory = Path.GetDirectoryName(launcher)!;
+            var existingDirectory = Path.GetDirectoryName(cli)!;
+            if (!string.Equals(Path.GetDirectoryName(launcher), existingDirectory, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Файлы среды запуска находятся в разных каталогах. Переустанови игровую среду.");
             await EnsureRuntimeDependenciesAsync(existingDirectory);
             return existingDirectory;
         }
@@ -391,8 +397,9 @@ public partial class MainWindow : Window
     private async Task EnsureRuntimeDependenciesAsync(string runtimeDirectory)
     {
         var d3d12Ready = File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll"));
-        var shadersReady = Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) &&
-            Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any();
+        var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
+        var shadersReady = shaderDirectory is not null &&
+            Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).Any();
         var dlssReady = File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"));
         var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
         if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady) return;
@@ -418,7 +425,10 @@ public partial class MainWindow : Window
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         startInfo.ArgumentList.Add("-Components");
-        startInfo.ArgumentList.Add("D3D12,Shaders,DLSS,Streamline,FSR,SDL3");
+        // Pass validated components as separate PowerShell -File arguments.
+        // "Shaders" is not a valid component name in the upstream downloader.
+        foreach (var component in new[] { "D3D12", "DLSS", "Streamline", "MFG", "FSR", "SDL3" })
+            startInfo.ArgumentList.Add(component);
         startInfo.ArgumentList.Add("-Destination");
         startInfo.ArgumentList.Add(runtimeDirectory);
 
@@ -434,11 +444,21 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Не удалось установить графические компоненты (код " + process.ExitCode + ").\n" + stderr + "\n" + stdout);
         if (!File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll")))
             throw new FileNotFoundException("После установки не найден D3D12Core.dll. Среда не будет запущена.");
-        if (!Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) ||
-            !Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any())
-            throw new InvalidOperationException("Не удалось проверить наличие заменённых шейдеров.");
-        File.WriteAllText(runtimeMarker, "D3D12, Shaders, DLSS, Streamline, FSR, SDL3");
+        var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
+        if (shaderDirectory is null || !Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).Any())
+            throw new InvalidOperationException("Не удалось найти каталог заменённых шейдеров (shaders\\replace или shader-replace).");
+        File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, SDL3");
         SidebarRuntimeText.Text = "Графические компоненты готовы";
+    }
+
+    private static string? GetShaderReplacementDirectory(string runtimeDirectory)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(runtimeDirectory, "shaders", "replace"),
+            Path.Combine(runtimeDirectory, "shader-replace")
+        };
+        return candidates.FirstOrDefault(path => Directory.Exists(path));
     }
 
     // Resolve a known game entry point without requiring one hard-coded filename.
@@ -486,19 +506,28 @@ public partial class MainWindow : Window
 
         startInfo.Environment["LARP_DATA_DIR"] = dataDirectory;
         startInfo.Environment["LARP_CACHE_DIR"] = cacheDirectory;
-        startInfo.Environment["LARP_SHADER_REPLACE"] = Path.Combine(runtimeDirectory, "shader-replace");
+        startInfo.Environment["LARP_SHADER_REPLACE"] = GetShaderReplacementDirectory(runtimeDirectory)
+            ?? Path.Combine(runtimeDirectory, "shaders", "replace");
         startInfo.Environment["LARP_DLSS_PATH"] = Path.Combine(runtimeDirectory, "dlss");
         startInfo.Environment["LARP_STREAMLINE_DIR"] = Path.Combine(runtimeDirectory, "streamline");
         startInfo.Environment["LARP_FSR_PATH"] = Path.Combine(runtimeDirectory, "fsr");
 
         var primaryScreen = Forms.Screen.PrimaryScreen;
-        if (primaryScreen is not null)
+        if (!string.IsNullOrWhiteSpace(_settings.Resolution) && _settings.Resolution != "auto")
+            startInfo.Environment["LARP_RESOLUTION"] = _settings.Resolution;
+        else if (primaryScreen is not null)
         {
             var screenBounds = primaryScreen.Bounds;
             if (screenBounds.Width > 0 && screenBounds.Height > 0)
                 startInfo.Environment["LARP_RESOLUTION"] = $"{screenBounds.Width}x{screenBounds.Height}";
         }
-        startInfo.Environment["LARP_FRAME_RATE"] = "60";
+
+        startInfo.Environment["LARP_FRAME_RATE"] = string.IsNullOrWhiteSpace(_settings.FrameRate) ? "60" : _settings.FrameRate;
+        if (!_settings.AliasShare) startInfo.Environment["LARP_ALIAS_SHARE"] = "0";
+        if (!_settings.TrimEmptyPages) startInfo.Environment["LARP_TRIM_EMPTY_PAGES"] = "0";
+        if (_settings.LogHitchDetail) startInfo.Environment["LARP_LOG_HITCH_DETAIL"] = "1";
+        if (_settings.LogThreadCpu) startInfo.Environment["LARP_LOG_THREAD_CPU"] = "1";
+        if (_settings.ComputeRun > 0) startInfo.Environment["LARP_COMPUTE_RUN"] = _settings.ComputeRun.ToString();
 
         var mfg = Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll");
         if (File.Exists(mfg)) startInfo.Environment["LARP_MFG_UNLOCKER"] = mfg;
@@ -600,6 +629,16 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add("--execute");
             startInfo.ArgumentList.Add("--console");
             startInfo.ArgumentList.Add(_consoleProfile);
+            if (_settings.StreamBudgetMb > 0)
+            {
+                startInfo.ArgumentList.Add("--stream-budget");
+                startInfo.ArgumentList.Add(_settings.StreamBudgetMb.ToString());
+            }
+            if (_settings.CardBudgetMb > 0)
+            {
+                startInfo.ArgumentList.Add("--card-budget");
+                startInfo.ArgumentList.Add(_settings.CardBudgetMb.ToString());
+            }
             Process.Start(startInfo);
             GameStatusText.Text = "Команда запуска передана игровой среде. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
             ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
@@ -674,6 +713,64 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RefreshSettingsControls()
+    {
+        if (ConsoleProfileBox is null) return;
+        ConsoleProfileBox.SelectedIndex = _settings.ConsoleProfile switch { "series-s" => 1, "series-x" => 2, _ => 0 };
+        ShaderModeBox.SelectedIndex = _settings.ShaderPrepareMode switch { "fast" => 1, "balanced" => 2, "full" => 3, _ => 0 };
+        ResolutionBox.SelectedIndex = _settings.Resolution switch
+        {
+            "1280x720" => 1, "1600x900" => 2, "1920x1080" => 3, "2560x1440" => 4, "3840x2160" => 5, _ => 0
+        };
+        FrameRateBox.SelectedItem = _settings.FrameRate switch { "30" => "30 FPS", "60" => "60 FPS", "90" => "90 FPS", "120" => "120 FPS", "144" => "144 FPS", "0" => "Без ограничения", _ => "60 FPS" };
+        StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
+        CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
+        ComputeRunBox.Text = _settings.ComputeRun.ToString();
+        AliasShareCheck.IsChecked = _settings.AliasShare;
+        TrimPagesCheck.IsChecked = _settings.TrimEmptyPages;
+        HitchLogCheck.IsChecked = _settings.LogHitchDetail;
+        ThreadCpuCheck.IsChecked = _settings.LogThreadCpu;
+    }
+
+    private void SaveAdvancedSettings_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _settings.ConsoleProfile = ConsoleProfileBox.SelectedIndex switch { 1 => "series-s", 2 => "series-x", _ => "auto" };
+            _settings.ShaderPrepareMode = ShaderModeBox.SelectedIndex switch { 1 => "fast", 2 => "balanced", 3 => "full", _ => "auto" };
+            _settings.Resolution = ResolutionBox.SelectedIndex switch
+            {
+                1 => "1280x720", 2 => "1600x900", 3 => "1920x1080", 4 => "2560x1440", 5 => "3840x2160", _ => "auto"
+            };
+            _settings.FrameRate = FrameRateBox.SelectedItem?.ToString() switch
+            {
+                "30 FPS" => "30", "90 FPS" => "90", "120 FPS" => "120", "144 FPS" => "144", "Без ограничения" => "0", _ => "60"
+            };
+            _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
+            _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
+            _settings.ComputeRun = ParseBoundedInt(ComputeRunBox.Text, 0, 256, "интервал Compute");
+            _settings.AliasShare = AliasShareCheck.IsChecked == true;
+            _settings.TrimEmptyPages = TrimPagesCheck.IsChecked == true;
+            _settings.LogHitchDetail = HitchLogCheck.IsChecked == true;
+            _settings.LogThreadCpu = ThreadCpuCheck.IsChecked == true;
+            SaveSettings();
+            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : _consoleProfile;
+            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : _shaderPrepareMode;
+            StatusText.Text = "Расширенные настройки сохранены.";
+            WriteLog("Advanced runtime settings saved.");
+            MessageBox.Show("Настройки сохранены. Они будут применены при следующем запуске или подготовке шейдеров.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { MessageBox.Show("Проверь значения настроек: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private static int ParseBoundedInt(string? value, int min, int max, string label)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return 0;
+        if (!int.TryParse(value, out var parsed) || parsed < min || parsed > max)
+            throw new ArgumentOutOfRangeException(label, $"Укажи число от {min} до {max}.");
+        return parsed;
+    }
+
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку с сохранениями", UseDescriptionForTitle = true };
@@ -730,5 +827,22 @@ public partial class MainWindow : Window
     {
         try { Directory.CreateDirectory(Path.Combine(_dataDirectory, "logs")); File.AppendAllText(Path.Combine(_dataDirectory, "logs", "army.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}"); } catch { }
     }
-    private sealed class AppSettings { public string? GameDirectory { get; set; } public string? GameExecutable { get; set; } public string? SaveDirectory { get; set; } public string? RuntimeDirectory { get; set; } }
+    private sealed class AppSettings
+    {
+        public string? GameDirectory { get; set; }
+        public string? GameExecutable { get; set; }
+        public string? SaveDirectory { get; set; }
+        public string? RuntimeDirectory { get; set; }
+        public string ConsoleProfile { get; set; } = "auto";
+        public string ShaderPrepareMode { get; set; } = "auto";
+        public string Resolution { get; set; } = "auto";
+        public string FrameRate { get; set; } = "60";
+        public int StreamBudgetMb { get; set; }
+        public int CardBudgetMb { get; set; }
+        public int ComputeRun { get; set; }
+        public bool AliasShare { get; set; } = true;
+        public bool TrimEmptyPages { get; set; } = true;
+        public bool LogHitchDetail { get; set; }
+        public bool LogThreadCpu { get; set; }
+    }
 }
