@@ -638,6 +638,22 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     }),
+    ("Load bind and run a guest PE through the bounded execution pipeline", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var existing = memory.Allocate(GuestAddressSpace.PageSize, name: "pre-existing-region");
+        var resolver = new GuestImportResolver();
+        var result = new GuestPeExecutionPipeline().Execute(
+            CreatePe32PlusFixture(), memory, resolver, maximumInstructions: 3);
+
+        Assert(result.Success && result.Execution?.StopReason == GuestCpuRunStopReason.Returned,
+            "The integrated pipeline should map a valid PE, bind its empty import table and run to RET.");
+        Assert(result.ImageBase == 0x0000000140000000UL && result.Execution?.InstructionsExecuted == 3,
+            "The integrated pipeline returned an unexpected image base or instruction count.");
+        Assert(result.CleanupSucceeded && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "The pipeline must release its image and guest thread stack without freeing pre-existing memory.");
+        Assert(memory.Free(existing), "The pre-existing guest allocation should remain valid after pipeline cleanup.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
