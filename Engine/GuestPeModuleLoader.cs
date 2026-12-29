@@ -128,7 +128,11 @@ public sealed class GuestPeModuleLoader
                         .Concat(registration.Limitations).ToArray());
             }
 
-            if (!resolver.TryAcquireModuleReferences(importInspection.Imports.Select(item => item.Module), out dependencyLease) ||
+            if (!resolver.TryAcquireModuleReferences(importInspection.Imports.Select(item => item.Module)
+                    .Where(name => !string.Equals(
+                        GuestImportResolver.NormalizeModuleName(name),
+                        GuestImportResolver.NormalizeModuleName(moduleName),
+                        StringComparison.OrdinalIgnoreCase)), out dependencyLease) ||
                 dependencyLease is null)
             {
                 resolver.UnregisterModule(moduleName);
