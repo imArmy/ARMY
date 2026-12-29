@@ -52,12 +52,10 @@
 <TextBlock Text="Подготовка шейдеров" Foreground="#9690A5" FontSize="10" Margin="0,13,0,5"/>
 <ComboBox x:Name="ShaderModeBox" SelectedIndex="0" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="Автоматически"/><ComboBoxItem Content="Fast · быстрее"/><ComboBoxItem Content="Balanced · баланс"/><ComboBoxItem Content="Full · полная подготовка"/></ComboBox>
 </StackPanel>
-<StackPanel Grid.Column="2">
-<TextBlock Text="Разрешение вывода" Foreground="#9690A5" FontSize="10" Margin="0,0,0,5"/>
-<ComboBox x:Name="ResolutionBox" SelectedIndex="0" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="Автоматически"/><ComboBoxItem Content="1280 × 720"/><ComboBoxItem Content="1600 × 900"/><ComboBoxItem Content="1920 × 1080"/><ComboBoxItem Content="2560 × 1440"/><ComboBoxItem Content="3840 × 2160"/></ComboBox>
-<TextBlock Text="Ограничение кадров" Foreground="#9690A5" FontSize="10" Margin="0,13,0,5"/>
-<ComboBox x:Name="FrameRateBox" SelectedIndex="1" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="30 FPS"/><ComboBoxItem Content="60 FPS"/><ComboBoxItem Content="90 FPS"/><ComboBoxItem Content="120 FPS"/><ComboBoxItem Content="144 FPS"/></ComboBox>
-</StackPanel>
+<Border Grid.Column="2" Background="#191823" BorderBrush="#332B46" BorderThickness="1" CornerRadius="10" Padding="14">
+<StackPanel><TextBlock Text="РАЗРЕШЕНИЕ И FPS" Style="{StaticResource Eyebrow}"/>
+<TextBlock Text="Настраиваются в игровом меню runtime (F10). ARMY не показывает фиктивные переключатели, пока не сможет надёжно применить их к поддерживаемой сборке." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0"/>
+</StackPanel></Border>
 </Grid>
 </StackPanel>
 </Border>
