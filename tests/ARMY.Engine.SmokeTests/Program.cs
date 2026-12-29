@@ -207,6 +207,9 @@ var checks = new List<(string Name, Action Run)>
                     new GuestImportRequest("armygame.dll", null, 2), out var byOrdinal) &&
                    byOrdinal == image.ImageBase + 0x1110,
                 "The ordinal-only lookup did not resolve to its mapped guest address.");
+            Assert(resolver.UnregisterModule("armygame.dll") &&
+                   !resolver.TryResolve(new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out _),
+                "Unloading a guest module must remove its exported addresses from the resolver.");
         }
         finally
         {
