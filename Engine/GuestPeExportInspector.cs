@@ -88,8 +88,9 @@ public sealed class GuestPeExportInspector
                 sections.Add(new Section(virtualAddress, virtualSize, rawPointer, rawSize));
             }
 
-            if (!TryMapRva(data, exportRva, 40, sizeOfHeaders, sections, out var exportOffset))
-                return Failure("The export directory RVA cannot be mapped to file data.");
+            if (exportSize > 16 * 1024 * 1024 ||
+                !TryMapRva(data, exportRva, exportSize, sizeOfHeaders, sections, out var exportOffset))
+                return Failure("The export directory RVA/size cannot be mapped within the configured bounds.");
 
             var directory = data.Slice(exportOffset, 40);
             var ordinalBase = U32(directory, 16);
@@ -100,8 +101,8 @@ public sealed class GuestPeExportInspector
             var ordinalsRva = U32(directory, 36);
 
             if (functionCount > MaximumExports || nameCount > functionCount ||
-                nameCount > MaximumExports)
-                return Failure("The export table count exceeds the configured limit.");
+                nameCount > MaximumExports || (ulong)ordinalBase + functionCount > (ulong)ushort.MaxValue + 1)
+                return Failure("The export table count or ordinal range exceeds the configured limit.");
             if (functionCount == 0)
                 return new(true, ordinalBase, [], [],
                     ["The export directory contains no functions."]);
@@ -171,7 +172,26 @@ public sealed class GuestPeExportInspector
         value = string.Empty;
         if (!TryMapRva(data, rva, 1, sizeOfHeaders, sections, out var offset))
             return false;
-        var available = Math.Min(MaximumNameBytes, data.Length - offset);
+
+        var availableInRegion = 0;
+        if (rva < sizeOfHeaders)
+        {
+            availableInRegion = checked((int)Math.Min((uint)(data.Length - offset), sizeOfHeaders - rva));
+        }
+        else
+        {
+            foreach (var section in sections)
+            {
+                if (rva < section.VirtualAddress) continue;
+                var delta = (ulong)rva - section.VirtualAddress;
+                if (delta >= section.RawSize) continue;
+                availableInRegion = checked((int)Math.Min(
+                    (ulong)(data.Length - offset), (ulong)section.RawSize - delta));
+                break;
+            }
+        }
+        var available = Math.Min(MaximumNameBytes, availableInRegion);
+        if (available <= 0) return false;
         var end = data.Slice(offset, available).IndexOf((byte)0);
         if (end <= 0)
             return false;
