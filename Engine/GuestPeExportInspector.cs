@@ -142,10 +142,12 @@ public sealed class GuestPeExportInspector
                                 (ulong)functionRva < (ulong)exportRva + exportSize;
                 if (forwarded)
                 {
-                    if (!TryReadAsciiZ(data, functionRva, sizeOfHeaders, sections, out var forwarder) ||
-                        (ulong)functionRva + (uint)forwarder.Length + 1 > (ulong)exportRva + exportSize ||
-                        !IsValidForwarder(forwarder))
-                        return Failure("A forwarded export has an invalid or unterminated forwarder string.");
+                    if (!TryReadAsciiZ(data, functionRva, sizeOfHeaders, sections, out var forwarder))
+                        return Failure("A forwarded export string is not readable or null-terminated.");
+                    if ((ulong)functionRva + (uint)forwarder.Length + 1 > (ulong)exportRva + exportSize)
+                        return Failure("A forwarded export string extends beyond the export directory.");
+                    if (!IsValidForwarder(forwarder))
+                        return Failure("A forwarded export string does not contain a valid module.symbol target.");
                 }
                 else if (!IsMappedRva(functionRva, 1, sizeOfHeaders, sections))
                 {
