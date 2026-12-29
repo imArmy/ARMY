@@ -157,16 +157,14 @@
  <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="0.92*"/></Grid.ColumnDefinitions>
  <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="18" Padding="22">
   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel><TextBlock Text="01  /  GAME SESSION" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Центр запуска" FontSize="22" FontWeight="Bold" Margin="0,7,0,3"/><TextBlock x:Name="GameStatusText" Text="Выбери папку игры. ARMY определит доступную среду запуска." Foreground="{DynamicResource MutedLight}" TextWrapping="Wrap" FontSize="11" LineHeight="17"/></StackPanel>
+   <StackPanel><TextBlock Text="01  /  GAME SESSION" Foreground="{DynamicResource AccentText}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Центр запуска" FontSize="22" FontWeight="Bold" Margin="0,7,0,3"/><TextBlock x:Name="GameStatusText" Text="Выбери папку игры. ARMY Native проверит её формат; запуск появится после реализации движка." Foreground="{DynamicResource MutedLight}" TextWrapping="Wrap" FontSize="11" LineHeight="17"/></StackPanel>
    <StackPanel Grid.Row="1" VerticalAlignment="Center">
-    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="12"><TextBlock Text="Кнопка запуска всегда доступна в верхней панели." Foreground="{DynamicResource AccentText}" FontSize="10" TextWrapping="Wrap"/></Border>
+    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="12"><TextBlock Text="Сторонние среды запуска отключены. Нативный запуск появится после завершения движка." Foreground="{DynamicResource AccentText}" FontSize="10" TextWrapping="Wrap"/></Border>
     <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name="ExitGameButton" Content="✕  Закрыть игру" Height="42" Click="ExitGame_Click" IsEnabled="False"/><Button Grid.Column="2" Content="↗  Вернуться в ARMY" Height="42" Click="RestoreLauncher_Click"/></Grid>
     <TextBlock x:Name="GameSessionStatusText" Text="Игровая сессия не запущена." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,9,3,0"/>
     <Border Height="1" Background="{DynamicResource Line}" Margin="0,16,0,13"/>
     <TextBlock Text="СРЕДА ЗАПУСКА" Foreground="{DynamicResource AccentText}" FontSize="9" FontWeight="Bold"/>
-    <Button x:Name="InstallRuntimeButton" Content="↓    Установить игровую среду" Height="43" Margin="0,9,0,0" Click="InstallRuntime_Click"/>
-    <Button x:Name="PrepareShadersButton" Content="◈    Подготовить шейдеры" Height="43" Margin="0,8,0,0" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" Click="PrepareShaders_Click"/>
-    <TextBlock x:Name="ShaderStatusText" Text="ARMY подготовит доступные шейдеры до запуска, а недостающие будут собираться во время игры." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,10,3,0" LineHeight="16"/>
+    <TextBlock x:Name="ShaderStatusText" Text="Собственный конвейер игровых шейдеров ARMY находится в разработке." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,10,3,0" LineHeight="16"/>
    </StackPanel>
    <StackPanel Grid.Row="2"><Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,12"/><TextBlock x:Name="StatusText" Text="ARMY готов к настройке." Foreground="{DynamicResource Muted}" FontSize="10"/></StackPanel>
   </Grid>
