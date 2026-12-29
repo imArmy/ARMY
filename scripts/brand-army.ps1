@@ -144,7 +144,7 @@ Get-ChildItem -LiteralPath (Join-Path $root 'launcher\\src') -Recurse -Filter '*
 # before the English fast path so no upstream name leaks into visible errors.
 $backendTextPath = Join-Path $root 'launcher\\src\\backend-text.ts'
 $backendText = Get-Content -LiteralPath $backendTextPath -Raw -Encoding UTF8
-$backendReplacement = 'export function backendText(source: string): string {' + [Environment]::NewLine + "  source = source.replaceAll('Vodka Continued', 'ARMY').replaceAll('VODKA', 'ARMY')"
+$backendReplacement = 'export function backendText(source: string): string {' + [Environment]::NewLine + "  source = source.replaceAll('Vodka Continued', 'ARMY').replaceAll('VODKA', 'ARMY').replaceAll('vodka-continued-win64.zip', 'ARMY-Windows-x64.zip')"
 $backendText = $backendText.Replace('export function backendText(source: string): string {', $backendReplacement)
 Set-Content -LiteralPath $backendTextPath -Value $backendText -Encoding UTF8
 
