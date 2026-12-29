@@ -301,7 +301,7 @@ public partial class MainWindow : Window
 
     private string GetActiveProfileDataDirectory()
     {
-        var safeName = Regex.Replace(_settings.ActiveSaveProfile ?? "Основное", @"[^\\p{L}\\p{N} _.-]", "_").Trim();
+        var safeName = Regex.Replace(_settings.ActiveSaveProfile ?? "Основное", @"[^\p{L}\p{N} _.-]", "_").Trim();
         if (string.IsNullOrWhiteSpace(safeName)) safeName = "Основное";
         return Path.Combine(SaveProfilesRoot, safeName, "data");
     }
@@ -928,8 +928,21 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
     }
 
+    private bool IsGameRunning()
+    {
+        var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : ResolveRuntimeGameExecutable(_settings.GameDirectory);
+        if (gameExe is null) return false;
+        var processName = Path.GetFileNameWithoutExtension(gameExe);
+        return Process.GetProcessesByName(processName).Length > 0;
+    }
+
     private void ImportSave_Click(object sender, RoutedEventArgs e)
     {
+        if (IsGameRunning())
+        {
+            MessageBox.Show("Сначала закрой игру, чтобы не повредить активное сохранение.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         var directory = GetActiveProfileSavesDirectory();
         Directory.CreateDirectory(directory);
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для активного профиля", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
@@ -956,6 +969,11 @@ public partial class MainWindow : Window
 
     private void ImportSaveFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (IsGameRunning())
+        {
+            MessageBox.Show("Сначала закрой игру, чтобы не повредить активное сохранение.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку data, 7952987A или saves из другой установки", UseDescriptionForTitle = true, ShowNewFolderButton = false };
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
         var source = dialog.SelectedPath;
@@ -964,18 +982,26 @@ public partial class MainWindow : Window
         var sourceSaves = Path.Combine(source, "saves");
         try
         {
+            if (string.Equals(Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Нельзя импортировать профиль в самого себя.");
             BackupDirectory(destination, "before-import-" + _settings.ActiveSaveProfile);
             if (Directory.Exists(sourceTitleId))
+            {
+                if (Directory.Exists(destination)) Directory.Delete(destination, true);
                 CopyDirectoryContents(source, destination);
+            }
             else if (string.Equals(Path.GetFileName(source), "7952987A", StringComparison.OrdinalIgnoreCase))
             {
-                Directory.CreateDirectory(destination);
-                CopyDirectoryContents(source, Path.Combine(destination, "7952987A"));
+                var target = Path.Combine(destination, "7952987A");
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                CopyDirectoryContents(source, target);
             }
             else if (Directory.Exists(sourceSaves) || string.Equals(Path.GetFileName(source), "saves", StringComparison.OrdinalIgnoreCase))
             {
                 var savesSource = Directory.Exists(sourceSaves) ? sourceSaves : source;
-                CopyDirectoryContents(savesSource, GetActiveProfileSavesDirectory());
+                var target = GetActiveProfileSavesDirectory();
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                CopyDirectoryContents(savesSource, target);
             }
             else
                 throw new InvalidDataException("Выбери папку data с каталогом 7952987A, сам каталог 7952987A или папку saves.");
