@@ -3,6 +3,7 @@ ARMY — QUICK START GUIDE
 
 WHAT IS INCLUDED
 - ARMY.exe — portable Windows x64 launcher.
+- ArmyNativeGpu.dll — ARMY's native graphics module (keep it beside ARMY.exe).
 - README_RU.txt — Russian instructions.
 - README_EN.txt — this English guide.
 - LICENSES.txt — license and third-party software information.
@@ -19,7 +20,8 @@ INSTALLATION
 REQUIREMENTS AND LIMITATIONS
 - Windows 10/11, 64-bit.
 - Compatible Xbox Series game files obtained lawfully are required.
-- The current integration uses the separate third-party component Vodka Continued 1.1.3 Stable.
+- ARMY Native GPU now performs a local Direct3D 12 check: device creation, a test render and pixel readback. This is a graphics foundation and diagnostic, not yet a full replacement for the compatibility runtime.
+- Game launch still uses the separate third-party component Vodka Continued 1.1.3 Stable.
 - ARMY is not an official GTA VI PC port, is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
 - ARMY does not contain game files and does not provide a game license.
 - Compatibility and performance are not guaranteed. Having ARMY.exe does not mean that a particular game build will run.
@@ -27,6 +29,7 @@ REQUIREMENTS AND LIMITATIONS
 - No 30 FPS or other performance target is guaranteed.
 
 IMPORTANT
+- Do not delete ArmyNativeGpu.dll; ARMY uses it for its own Direct3D 12 diagnostics.
 - Keep the README and LICENSES files; they contain instructions and third-party notices.
 - Do not download the runtime from unknown websites or mirrors.
 - Back up save data before importing or replacing it.
