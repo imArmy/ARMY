@@ -13,11 +13,21 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <vector>
+#include <cmath>
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3d12.lib")
 
 using Microsoft::WRL::ComPtr;
+
+struct ArmyNativePendingGpuObjects
+{
+    uint64_t fenceValue = 0;
+    ComPtr<ID3D12Resource> renderTarget;
+    ComPtr<ID3D12Resource> readback;
+    ComPtr<ID3D12DescriptorHeap> rtvHeap;
+};
 
 struct ArmyNativeContext
 {
@@ -28,6 +38,7 @@ struct ArmyNativeContext
     ComPtr<ID3D12GraphicsCommandList> commandList;
     HANDLE fenceEvent = nullptr;
     uint64_t nextFenceValue = 1;
+    std::vector<ArmyNativePendingGpuObjects> pendingGpuObjects;
     std::mutex submissionMutex;
 };
 
@@ -244,6 +255,14 @@ int32_t ArmyNative_CreateContext(uint32_t adapterIndex, ArmyNativeContext** cont
 void ArmyNative_DestroyContext(ArmyNativeContext* context)
 {
     if (!context) return;
+    if (context->queue && context->fence && context->fenceEvent)
+    {
+        const uint64_t flushValue = context->nextFenceValue++;
+        if (SUCCEEDED(context->queue->Signal(context->fence.Get(), flushValue)) &&
+            SUCCEEDED(context->fence->SetEventOnCompletion(flushValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+    }
+    context->pendingGpuObjects.clear();
     if (context->fenceEvent) CloseHandle(context->fenceEvent);
     delete context;
 }
@@ -353,5 +372,189 @@ int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeout
     *completedFenceValue = context->fence->GetCompletedValue();
     if (*completedFenceValue == UINT64_MAX)
         return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    return 0;
+}
+
+
+int32_t ArmyNative_RenderClearAndReadback(
+    ArmyNativeContext* context,
+    uint32_t width,
+    uint32_t height,
+    float red,
+    float green,
+    float blue,
+    float alpha,
+    uint32_t timeoutMs,
+    uint32_t* firstPixelRgba)
+{
+    if (!context || !firstPixelRgba || width == 0 || height == 0 ||
+        width > 16384 || height > 16384 ||
+        !std::isfinite(red) || !std::isfinite(green) || !std::isfinite(blue) || !std::isfinite(alpha) ||
+        red < 0.0f || red > 1.0f || green < 0.0f || green > 1.0f ||
+        blue < 0.0f || blue > 1.0f || alpha < 0.0f || alpha > 1.0f)
+        return static_cast<int32_t>(E_INVALIDARG);
+    *firstPixelRgba = 0;
+
+    std::lock_guard<std::mutex> guard(context->submissionMutex);
+    const uint64_t previouslyCompleted = context->fence->GetCompletedValue();
+    if (previouslyCompleted == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [previouslyCompleted](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= previouslyCompleted; }),
+        context->pendingGpuObjects.end());
+
+    const uint64_t rowBytes = static_cast<uint64_t>(width) * 4u;
+    const uint64_t rowPitch = (rowBytes + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) &
+        ~(static_cast<uint64_t>(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) - 1u);
+    const uint64_t readbackBytes = rowPitch * height;
+
+    D3D12_HEAP_PROPERTIES defaultHeap{};
+    defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    defaultHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    defaultHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    defaultHeap.CreationNodeMask = 1;
+    defaultHeap.VisibleNodeMask = 1;
+
+    D3D12_RESOURCE_DESC textureDescription{};
+    textureDescription.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    textureDescription.Alignment = 0;
+    textureDescription.Width = width;
+    textureDescription.Height = height;
+    textureDescription.DepthOrArraySize = 1;
+    textureDescription.MipLevels = 1;
+    textureDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    textureDescription.SampleDesc.Count = 1;
+    textureDescription.SampleDesc.Quality = 0;
+    textureDescription.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    textureDescription.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
+    const float clearColor[4] = { red, green, blue, alpha };
+    D3D12_CLEAR_VALUE optimizedClear{};
+    optimizedClear.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    std::copy(clearColor, clearColor + 4, optimizedClear.Color);
+
+    ComPtr<ID3D12Resource> renderTarget;
+    HRESULT hr = context->device->CreateCommittedResource(
+        &defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDescription,
+        D3D12_RESOURCE_STATE_COMMON, &optimizedClear, IID_PPV_ARGS(&renderTarget));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDescription{};
+    rtvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    rtvHeapDescription.NumDescriptors = 1;
+    rtvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+    rtvHeapDescription.NodeMask = 0;
+
+    ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    hr = context->device->CreateDescriptorHeap(&rtvHeapDescription, IID_PPV_ARGS(&rtvHeap));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    context->device->CreateRenderTargetView(renderTarget.Get(), nullptr, rtvHandle);
+
+    D3D12_HEAP_PROPERTIES readbackHeap{};
+    readbackHeap.Type = D3D12_HEAP_TYPE_READBACK;
+    readbackHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    readbackHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    readbackHeap.CreationNodeMask = 1;
+    readbackHeap.VisibleNodeMask = 1;
+
+    D3D12_RESOURCE_DESC readbackDescription{};
+    readbackDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    readbackDescription.Width = readbackBytes;
+    readbackDescription.Height = 1;
+    readbackDescription.DepthOrArraySize = 1;
+    readbackDescription.MipLevels = 1;
+    readbackDescription.Format = DXGI_FORMAT_UNKNOWN;
+    readbackDescription.SampleDesc.Count = 1;
+    readbackDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+    ComPtr<ID3D12Resource> readback;
+    hr = context->device->CreateCommittedResource(
+        &readbackHeap, D3D12_HEAP_FLAG_NONE, &readbackDescription,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    hr = context->allocator->Reset();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    hr = context->commandList->Reset(context->allocator.Get(), nullptr);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+    barrier.Transition.pResource = renderTarget.Get();
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    context->commandList->ResourceBarrier(1, &barrier);
+    context->commandList->ClearRenderTargetView(rtvHandle, clearColor, 0, nullptr);
+
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    context->commandList->ResourceBarrier(1, &barrier);
+
+    D3D12_TEXTURE_COPY_LOCATION sourceLocation{};
+    sourceLocation.pResource = renderTarget.Get();
+    sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    sourceLocation.SubresourceIndex = 0;
+
+    D3D12_TEXTURE_COPY_LOCATION destinationLocation{};
+    destinationLocation.pResource = readback.Get();
+    destinationLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    destinationLocation.PlacedFootprint.Offset = 0;
+    destinationLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    destinationLocation.PlacedFootprint.Footprint.Width = width;
+    destinationLocation.PlacedFootprint.Footprint.Height = height;
+    destinationLocation.PlacedFootprint.Footprint.Depth = 1;
+    destinationLocation.PlacedFootprint.Footprint.RowPitch = static_cast<UINT>(rowPitch);
+    context->commandList->CopyTextureRegion(&destinationLocation, 0, 0, 0, &sourceLocation, nullptr);
+
+    hr = context->commandList->Close();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    ID3D12CommandList* commandLists[] = { context->commandList.Get() };
+    context->queue->ExecuteCommandLists(1, commandLists);
+
+    const uint64_t fenceValue = context->nextFenceValue++;
+    hr = context->queue->Signal(context->fence.Get(), fenceValue);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    // Keep every object referenced by the submitted command list alive even if the
+    // caller's bounded wait times out. They are released after a later fence completes.
+    context->pendingGpuObjects.push_back({ fenceValue, renderTarget, readback, rtvHeap });
+
+    if (context->fence->GetCompletedValue() < fenceValue)
+    {
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
+        if (FAILED(hr)) return static_cast<int32_t>(hr);
+        const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
+        if (waitResult == WAIT_TIMEOUT)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+        if (waitResult != WAIT_OBJECT_0)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+    }
+
+    const uint64_t completed = context->fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+
+    D3D12_RANGE readRange{ 0, static_cast<SIZE_T>(readbackBytes) };
+    void* mapped = nullptr;
+    hr = readback->Map(0, &readRange, &mapped);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    const auto* pixel = static_cast<const uint8_t*>(mapped);
+    *firstPixelRgba = static_cast<uint32_t>(pixel[0]) |
+        (static_cast<uint32_t>(pixel[1]) << 8) |
+        (static_cast<uint32_t>(pixel[2]) << 16) |
+        (static_cast<uint32_t>(pixel[3]) << 24);
+    D3D12_RANGE writtenRange{ 0, 0 };
+    readback->Unmap(0, &writtenRange);
+
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),
+        context->pendingGpuObjects.end());
     return 0;
 }
