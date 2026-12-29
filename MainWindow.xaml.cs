@@ -20,6 +20,7 @@ public partial class MainWindow : Window
 {
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
+    private string _consoleProfile = "series-s";
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
     private const string RuntimeVersion = "1.1.3";
     private const string RuntimeZipUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/vodka-continued-win64.zip";
@@ -51,6 +52,8 @@ public partial class MainWindow : Window
         {
             var bounds = Forms.Screen.PrimaryScreen?.Bounds;
             var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
+            _consoleProfile = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
+                ? "series-s" : "series-x";
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
             SystemRamText.Text = snapshot.Ram;
@@ -157,7 +160,7 @@ public partial class MainWindow : Window
 
         var shortAdvice = advice.Length > 210 ? advice[..207] + "…" : advice;
         advice += Environment.NewLine + Environment.NewLine + "Это общая оценка оборудования, а не подтверждённый профиль GTA VI. ARMY пока не меняет параметры Windows или игры автоматически.";
-        return new SystemSnapshot(cpu, gpuText, ramText, display, profile, shortAdvice, advice);
+        return new SystemSnapshot(cpu, gpuText, ramText, display, profile, shortAdvice, advice, vramGb, ramGb);
     }
 
     private static AdapterInfo? ReadBestDxgiAdapter()
@@ -193,7 +196,7 @@ public partial class MainWindow : Window
     }
 
     private readonly record struct AdapterInfo(string Name, ulong DedicatedBytes);
-    private sealed record SystemSnapshot(string Cpu, string Gpu, string Ram, string Display, string Profile, string ShortAdvice, string Advice);
+    private sealed record SystemSnapshot(string Cpu, string Gpu, string Ram, string Display, string Profile, string ShortAdvice, string Advice, double VramGb, double RamGb);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DXGI_ADAPTER_DESC1
@@ -304,7 +307,12 @@ public partial class MainWindow : Window
     {
         var launcher = FindRuntimeFile("vodka-continued-launcher.exe");
         var cli = FindRuntimeFile("vodka-continued.exe");
-        if (launcher is not null && cli is not null) return Path.GetDirectoryName(launcher)!;
+        if (launcher is not null && cli is not null)
+        {
+            var existingDirectory = Path.GetDirectoryName(launcher)!;
+            await EnsureRuntimeDependenciesAsync(existingDirectory);
+            return existingDirectory;
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
         var downloadDirectory = Path.Combine(_dataDirectory, "Downloads");
@@ -356,7 +364,9 @@ public partial class MainWindow : Window
             File.Delete(zipPath);
             var installedLauncher = FindRuntimeFile("vodka-continued-launcher.exe");
             if (installedLauncher is null) throw new FileNotFoundException("Не найден установленный лаунчер среды.");
-            _settings.RuntimeDirectory = Path.GetDirectoryName(installedLauncher);
+            var installedDirectory = Path.GetDirectoryName(installedLauncher)!;
+            await EnsureRuntimeDependenciesAsync(installedDirectory);
+            _settings.RuntimeDirectory = installedDirectory;
             SaveSettings();
             SidebarRuntimeText.Text = "Игровая среда " + RuntimeVersion + " установлена";
             WriteLog("Installed verified runtime " + RuntimeVersion + " from official release.");
@@ -372,6 +382,57 @@ public partial class MainWindow : Window
             InstallRuntimeButton.IsEnabled = true;
             PlayButton.IsEnabled = true;
         }
+    }
+
+    private async Task EnsureRuntimeDependenciesAsync(string runtimeDirectory)
+    {
+        var d3d12Ready = File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll"));
+        var shadersReady = Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) &&
+            Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any();
+        var dlssReady = File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"));
+        if (d3d12Ready && shadersReady && dlssReady) return;
+
+        var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
+        if (!File.Exists(script))
+            throw new FileNotFoundException("В пакете среды отсутствует официальный скрипт установки графических компонентов.", script);
+
+        ShaderStatusText.Text = "Устанавливаем проверяемые графические компоненты (DirectX 12, шейдеры и DLSS)…";
+        GameStatusText.Text = "Настраиваем графические компоненты среды. Это может занять несколько минут…";
+        var startInfo = new ProcessStartInfo("powershell.exe")
+        {
+            WorkingDirectory = runtimeDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-NonInteractive");
+        startInfo.ArgumentList.Add("-ExecutionPolicy");
+        startInfo.ArgumentList.Add("Bypass");
+        startInfo.ArgumentList.Add("-File");
+        startInfo.ArgumentList.Add(script);
+        startInfo.ArgumentList.Add("-Components");
+        startInfo.ArgumentList.Add("D3D12,Shaders,DLSS,Streamline,FSR,SDL3");
+        startInfo.ArgumentList.Add("-Destination");
+        startInfo.ArgumentList.Add(runtimeDirectory);
+
+        using var process = new Process { StartInfo = startInfo };
+        if (!process.Start()) throw new InvalidOperationException("Не удалось запустить официальный установщик графических компонентов.");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
+        WriteLog("Runtime dependency installer output: " + stdout + Environment.NewLine + stderr);
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Не удалось установить графические компоненты (код " + process.ExitCode + ").\n" + stderr + "\n" + stdout);
+        if (!File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll")))
+            throw new FileNotFoundException("После установки не найден D3D12Core.dll. Среда не будет запущена.");
+        if (!Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) ||
+            !Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any())
+            throw new InvalidOperationException("Не удалось проверить наличие заменённых шейдеров.");
+        SidebarRuntimeText.Text = "Среда " + RuntimeVersion + " · графические компоненты готовы";
     }
 
     private static string? ResolveRuntimeGameDirectory(string selectedDirectory)
@@ -468,12 +529,24 @@ public partial class MainWindow : Window
             GameStatusText.Text = "Проверяем игровую среду…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
             ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
-            var launcher = Path.Combine(runtimeDirectory, "vodka-continued-launcher.exe");
-            if (!File.Exists(launcher)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", launcher);
-            Process.Start(new ProcessStartInfo(launcher) { WorkingDirectory = runtimeDirectory, UseShellExecute = true });
-            GameStatusText.Text = "Игровая среда запущена. Нажми Play в её окне, чтобы начать игру.";
-            ShaderStatusText.Text = "Предварительная подготовка доступна отдельно. Оставшиеся шейдеры среда будет собирать по мере необходимости во время игры.";
-            WriteLog("Runtime launcher started: " + launcher);
+            var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
+            if (!File.Exists(cli)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", cli);
+            var gameExe = Path.Combine(gameDirectory, "game_scarlett_master.exe");
+            var startInfo = new ProcessStartInfo(cli)
+            {
+                WorkingDirectory = runtimeDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = false
+            };
+            startInfo.ArgumentList.Add("run");
+            startInfo.ArgumentList.Add(gameExe);
+            startInfo.ArgumentList.Add("--execute");
+            startInfo.ArgumentList.Add("--console");
+            startInfo.ArgumentList.Add(_consoleProfile);
+            Process.Start(startInfo);
+            GameStatusText.Text = "Команда запуска передана игровой среде. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
+            ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
+            WriteLog("Game launch requested through runtime CLI: " + gameExe + " --console " + _consoleProfile);
         }
         catch (Exception ex)
         {
@@ -512,6 +585,8 @@ public partial class MainWindow : Window
             };
             startInfo.ArgumentList.Add("prepare-shaders");
             startInfo.ArgumentList.Add(gameDirectory);
+            startInfo.ArgumentList.Add("--console");
+            startInfo.ArgumentList.Add(_consoleProfile);
             startInfo.ArgumentList.Add("--prepare-mode");
             startInfo.ArgumentList.Add("full");
 
