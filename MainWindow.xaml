@@ -66,6 +66,15 @@
 </Grid>
 </StackPanel>
 </Border>
+<Border Background="#12111A" BorderBrush="#2A2737" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
+<StackPanel>
+<TextBlock Text="ПЕРЕМЕННЫЕ СРЕДЫ" Style="{StaticResource Eyebrow}"/>
+<TextBlock Text="Пользовательские параметры runtime" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,5"/>
+<TextBlock Text="Добавляй документированные параметры в формате LARP_NAME=значение — по одному на строку. Они применяются только к процессу игры." Foreground="#9690A5" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,12"/>
+<TextBox x:Name="CustomEnvironmentBox" MinHeight="105" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C" Padding="10" FontFamily="Consolas" FontSize="11"/>
+<TextBlock Text="Примеры: LARP_D3D12_BG_MODE=commit  •  LARP_HOLD_FREED=1  •  LARP_PRELOAD_LATER=0" Foreground="#777184" FontSize="9" TextWrapping="Wrap" Margin="0,9,0,0"/>
+</StackPanel>
+</Border>
 <Border Background="#1D1730" BorderBrush="#4B3B68" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,16,0,0">
 <StackPanel>
 <TextBlock Text="СОХРАНЕНИЕ КОНФИГУРАЦИИ" Style="{StaticResource Eyebrow}" Foreground="#C5AEFF"/>
