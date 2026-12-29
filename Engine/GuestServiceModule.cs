@@ -80,6 +80,7 @@ public sealed class GuestServiceModule : IDisposable
 
         ulong allocationBase = 0;
         var registeredEntries = new List<ulong>();
+        var moduleRegistered = false;
         try
         {
             allocationBase = memory.Allocate(GuestAddressSpace.PageSize,
@@ -114,16 +115,16 @@ public sealed class GuestServiceModule : IDisposable
                 registeredEntries.Add(entryPoints[index]);
             }
 
+            var module = new GuestServiceModule(moduleName, memory, resolver, dispatcher,
+                allocationBase, entryPoints, definitions.Select(item => item.Handler).ToArray());
+            var success = new GuestServiceModuleLoadResult(true, module, []);
             if (!resolver.RegisterModule(moduleName, exports))
             {
                 Rollback();
                 return Failure($"Guest service module '{moduleName}' is already registered.");
             }
-
-            return new(true,
-                new GuestServiceModule(moduleName, memory, resolver, dispatcher,
-                    allocationBase, entryPoints, definitions.Select(item => item.Handler).ToArray()),
-                []);
+            moduleRegistered = true;
+            return success;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
                                    OutOfMemoryException or AccessViolationException or OverflowException)
@@ -134,6 +135,17 @@ public sealed class GuestServiceModule : IDisposable
 
         void Rollback()
         {
+            if (moduleRegistered)
+            {
+                resolver.TryUnregisterModuleAnd(moduleName, () =>
+                {
+                    foreach (var entryPoint in registeredEntries)
+                        dispatcher.Unregister(entryPoint);
+                    return allocationBase == 0 || memory.Free(allocationBase);
+                });
+                return;
+            }
+
             foreach (var entryPoint in registeredEntries)
                 dispatcher.Unregister(entryPoint);
             if (allocationBase != 0)
