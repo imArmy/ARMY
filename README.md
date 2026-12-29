@@ -18,6 +18,8 @@
 
 > **Извинения и пояснение для Rockstar Games, Take-Two Interactive и всех, кто работал над Grand Theft Auto VI:** мы искренне приносим извинения, если этот фанатский эксперимент вызвал недоразумение или создал впечатление, будто мы претендуем на права на игру либо официально связаны с её разработчиками. ARMY — независимый неофициальный проект, созданный в экспериментальных целях для изучения разработки программного обеспечения. Это не официальный порт, продукт или релиз Rockstar Games, и проект не связан с Rockstar Games или Take-Two Interactive и не одобрен ими.
 
+> **Apology and clarification for Rockstar Games, Take-Two Interactive, and everyone who worked on Grand Theft Auto VI:** We sincerely apologize if this fan experiment has caused any misunderstanding or created the impression that we claim ownership of the game or are officially affiliated with its developers. ARMY is an independent, unofficial project created for experimental software-development purposes. It is not an official port, product, or release of Rockstar Games, and it is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
+
 ---
 
 ## О проекте
@@ -115,6 +117,13 @@ ARMY — независимый проект и не аффилирован с R
 - Совместимый runtime Vodka Continued является сторонним компонентом. Его авторство, название и лицензия сохраняются; подробности приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) и [LEGAL.md](LEGAL.md).
 - ARMY загружает runtime из указанного официального источника и проверяет опубликованную контрольную сумму.
 - Доступность графических функций, запуск и производительность зависят от версии игровых файлов, runtime, драйверов и оборудования.
+
+## Notes
+
+- ARMY is an independent experimental project, not an official PC port of GTA VI.
+- Vodka Continued is a third-party compatibility runtime. Its authorship, name, and license remain with their respective owners; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md) for details.
+- ARMY downloads the runtime from the specified official source and verifies its published checksum.
+- Graphics feature availability, launch success, and performance depend on the game-file version, runtime, drivers, and hardware.
 
 ## Статус проекта
 
