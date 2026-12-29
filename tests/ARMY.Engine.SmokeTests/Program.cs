@@ -830,6 +830,29 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rax == 0x8877665544332211UL,
             "SIB scaled-index address calculation returned the wrong guest value.");
     }),
+    ("Decode AMD64 RIP-relative memory operands", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0x8B, 0x05, 0x01, 0, 0, 0, // MOV RAX, [RIP+1]
+            0xC3
+        });
+        memory.Write(code + 8, BitConverter.GetBytes(0x1020304050607080UL));
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 4);
+        Assert(result.Success && result.InstructionsExecuted == 2 &&
+               result.Context.Rax == 0x1020304050607080UL,
+            "RIP-relative addressing should load the value located after the RET instruction.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
