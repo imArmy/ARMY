@@ -649,8 +649,6 @@ public partial class MainWindow : Window
 
     private void RefreshSettingsControls()
     {
-        if (ConsoleProfileBox is null) return;
-        ComputeRunBox.Text = _settings.ComputeRun.ToString();
         FirstPersonModeBox.SelectedIndex = _settings.FirstPersonMode switch { "third-person" or "off" => 1, "first-person" or "on" => 2, _ => 0 };
         FirstPersonFovSlider.Value = Math.Clamp(_settings.FirstPersonFov, 70, 120);
         UpdateFirstPersonFovLabel();
