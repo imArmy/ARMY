@@ -137,10 +137,8 @@ var checks = new List<(string Name, Action Run)>
         var words = new uint[AmdPm4PacketDecoder.MaximumStreamDwords + 1];
         var result = decoder.Decode(words);
         Assert(!result.IsValid && result.Errors.Count == 1, "Oversized packet streams must be rejected.");
-    })
-};
-
-    ,("Classify known PM4 opcodes without guessing unknown packets", () =>
+    }),
+    ("Classify known PM4 opcodes without guessing unknown packets", () =>
     {
         var decoder = new AmdPm4PacketDecoder();
         var result = decoder.Decode(new uint[] { 0xC0001500, 0x00000001 });
@@ -158,6 +156,7 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     })
+};
 
 var failures = new List<string>();
 foreach (var check in checks)
