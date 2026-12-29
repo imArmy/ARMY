@@ -262,7 +262,7 @@ public sealed class GuestCpuInterpreter
                         {
                             var result = left ^ right;
                             updated = SetRegister(updated, operation == 0x31 ? rm : reg, result);
-                            updated = updated with { Rflags = LogicFlags(result) };
+                            updated = updated with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         }
                         case 0x39:
@@ -302,11 +302,11 @@ public sealed class GuestCpuInterpreter
                             break;
                         case 1:
                             result = left | immediate;
-                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         case 4:
                             result = left & immediate;
-                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         case 5:
                             result = unchecked(left - immediate);
@@ -314,11 +314,11 @@ public sealed class GuestCpuInterpreter
                             break;
                         case 6:
                             result = left ^ immediate;
-                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         case 7:
                             result = unchecked(left - immediate);
-                            updated = updated with { Rflags = SubtractFlags(left, immediate, result) };
+                            updated = updated with { Rflags = SubtractFlags(left, immediate, result, context.Rflags) };
                             break;
                         default:
                             return Unsupported(context, $"Unsupported AMD64 immediate arithmetic extension /{extension}.");
@@ -651,7 +651,7 @@ public sealed class GuestCpuInterpreter
 
     private static ulong SubtractFlags(ulong left, ulong right, ulong result, ulong previousFlags)
     {
-        var flags = LogicFlags(result);
+        var flags = LogicFlags(result, previousFlags);
         if (left < right) flags |= CarryFlag;
         if (((left ^ right) & (left ^ result) & SignFlag64) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
