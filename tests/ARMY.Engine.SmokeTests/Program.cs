@@ -901,11 +901,13 @@ var checks = new List<(string Name, Action Run)>
         memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
 
         var result = new GuestCpuInterpreter().Run(memory,
-            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 4);
+            new GuestCpuContext { Rip = code, Rsp = initialRsp, Rflags = 1UL << 10 }, 4);
         Assert(result.Success && result.Context.Rax == 0x8000000000000000UL,
             "64-bit addition should wrap into the sign bit.");
         Assert((result.Context.Rflags & (1UL << 7)) != 0 && (result.Context.Rflags & (1UL << 11)) != 0,
             "64-bit ADD should set SF and OF when INT64_MAX is incremented.");
+        Assert((result.Context.Rflags & (1UL << 10)) != 0,
+            "Arithmetic flag updates must preserve unrelated control flags.");
     }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
