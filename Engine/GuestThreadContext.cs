@@ -80,12 +80,14 @@ public sealed class GuestThreadContext : IDisposable
         try
         {
             var stackTop = checked(stackBase + (ulong)stackSize);
-            // Windows x64 function entry: RSP is 8 mod 16 because CALL
-            // would have pushed an 8-byte return address.
-            var rsp = checked((stackTop & ~0xFUL) - sizeof(ulong));
-            var requiredEnd = arguments.Count > 4
-                ? checked(rsp + (ulong)StackArgumentOffset + (ulong)(arguments.Count - 4) * sizeof(ulong))
-                : checked(rsp + StackArgumentOffset);
+            var stackArgumentBytes = checked((ulong)Math.Max(0, arguments.Count - 4) * sizeof(ulong));
+            var frameBytes = checked((((ulong)StackArgumentOffset + stackArgumentBytes + 15UL) & ~15UL) + sizeof(ulong));
+            // Keep the entire entry frame below the stack top and preserve the
+            // Windows x64 entry invariant: RSP is 8 mod 16.
+            if (frameBytes > (ulong)stackSize)
+                throw new InvalidOperationException("The guest stack does not have enough room for the initial arguments.");
+            var rsp = checked((stackTop & ~0xFUL) - frameBytes);
+            var requiredEnd = checked(rsp + (ulong)StackArgumentOffset + stackArgumentBytes);
             if (requiredEnd > stackTop)
                 throw new InvalidOperationException("The guest stack does not have enough room for the initial arguments.");
 
