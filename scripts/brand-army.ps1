@@ -781,8 +781,12 @@ $newBuilder = @'
     }
   })
 '@
-if (-not $graphics.Contains($oldBuilder)) { throw 'Could not locate graphicsPresets mapping for the VRAM profiles.' }
-$graphics = $graphics.Replace($oldBuilder, $newBuilder)
+# Replace the profile mapper by its function boundary, independent of harmless
+# upstream whitespace and line wrapping.
+$mapperPattern = '(?s)  return profiles\.map\(profile => \{.*?\n  \}\)'
+$mapperMatch = [regex]::Match($graphics, $mapperPattern)
+if (-not $mapperMatch.Success) { throw 'Could not locate graphicsPresets mapping for the VRAM profiles.' }
+$graphics = $graphics.Substring(0, $mapperMatch.Index) + $newBuilder.TrimEnd() + $graphics.Substring($mapperMatch.Index + $mapperMatch.Length)
 
 $oldMatches = @'
 export function matchesPreset({ settings }: GraphicsPreset): boolean {
