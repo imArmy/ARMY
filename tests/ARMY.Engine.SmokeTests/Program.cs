@@ -1046,6 +1046,34 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt64(initialRsp + 8) == 17,
             "64-bit memory ALU instructions did not write the expected guest memory value.");
     }),
+    ("Execute AMD64 32-bit ALU operations on guest memory", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0xB8, 0x0A, 0, 0, 0,       // MOV EAX, 10
+            0x89, 0x44, 0x24, 0x08,    // MOV [RSP+8], EAX
+            0xBB, 0x02, 0, 0, 0,       // MOV EBX, 2
+            0x83, 0x44, 0x24, 0x08, 0x05, // ADD dword [RSP+8], 5
+            0x01, 0x5C, 0x24, 0x08,    // ADD [RSP+8], EBX
+            0x8B, 0x4C, 0x24, 0x08,    // MOV ECX, [RSP+8]
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 10);
+        Assert(result.Success && result.InstructionsExecuted == 7 && result.Context.Rcx == 17,
+            "32-bit immediate and register ADD operations on guest memory should produce 17.");
+        Assert(memory.ReadUInt32(initialRsp + 8) == 17,
+            "32-bit memory ALU instructions did not write the expected guest memory value.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
