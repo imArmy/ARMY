@@ -21,7 +21,7 @@ REQUIREMENTS AND LIMITATIONS
 - Windows 10/11, 64-bit.
 - Compatible Xbox Series game files obtained lawfully are required.
 - ARMY Native GPU now performs a local Direct3D 12 check: device creation, a test render and pixel readback. This is a graphics foundation and diagnostic, not yet a full replacement for the compatibility runtime.
-- Game launch still uses the separate third-party component Vodka Continued 1.1.3 Stable.
+- Game launch uses ARMY Compatibility Runtime 1.1.3, a separate third-party component. Its authorship and license are documented in LICENSES.txt and THIRD_PARTY_NOTICES.md.
 - ARMY is not an official GTA VI PC port, is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
 - ARMY does not contain game files and does not provide a game license.
 - Compatibility and performance are not guaranteed. Having ARMY.exe does not mean that a particular game build will run.
