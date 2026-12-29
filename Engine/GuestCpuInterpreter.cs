@@ -142,7 +142,7 @@ public sealed class GuestCpuInterpreter
     }
 
     private static GuestCpuStepResult ExecuteStackRegister(
-        GuestAddressSpace memory, GuestCpuContext context, byte opcode, byte rex, int prefixLength)
+        GuestAddressSpace memory, GuestCpuContext context, byte opcode, byte rex, int instructionLength)
     {
         var register = (opcode & 7) | ((rex & 0x01) != 0 ? 8 : 0);
         var isPush = opcode <= 0x57;
@@ -154,8 +154,8 @@ public sealed class GuestCpuInterpreter
             return Success(context with
             {
                 Rsp = nextStack,
-                Rip = checked(context.Rip + (ulong)prefixLength + 1)
-            }, prefixLength + 1);
+                Rip = checked(context.Rip + (ulong)instructionLength)
+            }, instructionLength);
         }
 
         var popped = memory.ReadUInt64(context.Rsp);
@@ -163,11 +163,11 @@ public sealed class GuestCpuInterpreter
         var updated = context with
         {
             Rsp = advancedStack,
-            Rip = checked(context.Rip + (ulong)prefixLength + 1)
+            Rip = checked(context.Rip + (ulong)instructionLength)
         };
         // POP RSP loads the popped value after consuming the old stack slot.
         updated = SetRegister(updated, register, popped);
-        return Success(updated, prefixLength + 1);
+        return Success(updated, instructionLength);
     }
 
     private static ulong GetRegister(GuestCpuContext context, int register) =>
