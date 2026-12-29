@@ -18,7 +18,7 @@
                         <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource AccentBrush}">
                             <TextBlock Text="A" FontWeight="Bold" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
-                        <TextBlock Text="ARMY" FontSize="17" FontWeight="Bold" Margin="11,0,0,0" VerticalAlignment="Center" LetterSpacing="2"/>
+                        <TextBlock Text="ARMY" FontSize="17" FontWeight="Bold" Margin="11,0,0,0" VerticalAlignment="Center"/>
                         <TextBlock Text=" / GTA VI HUB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="12,3,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
