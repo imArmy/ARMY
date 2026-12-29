@@ -158,6 +158,48 @@ var checks = new List<(string Name, Action Run)>
     })
 };
 
+    ("Toggle camera perspective with F7 without a third-party runtime", () =>
+    {
+        var camera = new ArmyCameraController();
+        Assert(camera.Perspective == CameraPerspective.ThirdPerson, "Camera should default to third-person.");
+        Assert(camera.HandleKey(ConsoleKey.F7), "F7 should be consumed by the camera controller.");
+        Assert(camera.Perspective == CameraPerspective.FirstPerson, "F7 should switch to first-person.");
+        Assert(!camera.HandleKey(ConsoleKey.F6), "Unrelated keys must not be consumed.");
+        Assert(camera.HandleKey(ConsoleKey.F7) && camera.Perspective == CameraPerspective.ThirdPerson,
+            "The second F7 press should return to third-person.");
+    }),
+    ("Clamp camera FOV to the supported range", () =>
+    {
+        var camera = new ArmyCameraController();
+        camera.SetHorizontalFov(40f);
+        Assert(camera.HorizontalFovDegrees == ArmyCameraController.MinimumHorizontalFov,
+            "FOV below the supported range should clamp to the minimum.");
+        camera.SetHorizontalFov(140f);
+        Assert(camera.HorizontalFovDegrees == ArmyCameraController.MaximumHorizontalFov,
+            "FOV above the supported range should clamp to the maximum.");
+    }),
+    ("Build finite first-person and third-person view matrices", () =>
+    {
+        var camera = new ArmyCameraController();
+        var position = new System.Numerics.Vector3(0f, 0f, 0f);
+        var forward = new System.Numerics.Vector3(0f, 0f, -1f);
+        var up = System.Numerics.Vector3.UnitY;
+        var thirdPerson = camera.CreateViewMatrix(position, forward, up);
+        camera.SetPerspective(CameraPerspective.FirstPerson);
+        var firstPerson = camera.CreateViewMatrix(position, forward, up);
+        Assert(IsFinite(thirdPerson) && IsFinite(firstPerson), "Camera view matrices must contain only finite values.");
+        Assert(thirdPerson != firstPerson, "The two perspectives should produce different view matrices.");
+    }),
+    ("Build a valid projection matrix from horizontal FOV", () =>
+    {
+        var camera = new ArmyCameraController(horizontalFovDegrees: 90f);
+        var projection = camera.CreateProjectionMatrix(16f / 9f);
+        Assert(IsFinite(projection), "Projection matrix must contain only finite values.");
+        var threw = false;
+        try { _ = camera.CreateProjectionMatrix(0f); }
+        catch (ArgumentOutOfRangeException) { threw = true; }
+        Assert(threw, "Invalid aspect ratios must be rejected.");
+    }),
 var failures = new List<string>();
 foreach (var check in checks)
 {
@@ -180,6 +222,12 @@ static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
 }
+
+static bool IsFinite(System.Numerics.Matrix4x4 value) =>
+    float.IsFinite(value.M11) && float.IsFinite(value.M12) && float.IsFinite(value.M13) && float.IsFinite(value.M14) &&
+    float.IsFinite(value.M21) && float.IsFinite(value.M22) && float.IsFinite(value.M23) && float.IsFinite(value.M24) &&
+    float.IsFinite(value.M31) && float.IsFinite(value.M32) && float.IsFinite(value.M33) && float.IsFinite(value.M34) &&
+    float.IsFinite(value.M41) && float.IsFinite(value.M42) && float.IsFinite(value.M43) && float.IsFinite(value.M44);
 
 sealed class TemporaryDirectory : IDisposable
 {
