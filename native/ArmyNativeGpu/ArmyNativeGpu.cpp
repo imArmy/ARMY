@@ -24,8 +24,9 @@ namespace
         if (!value || !*value) return {};
         const int length = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
         if (length <= 1) return {};
-        std::string result(static_cast<size_t>(length - 1), '\0');
+        std::string result(static_cast<size_t>(length), '\0');
         WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), length, nullptr, nullptr);
+        result.pop_back();
         return result;
     }
 
