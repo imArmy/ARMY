@@ -107,9 +107,8 @@ jobs:
           $stage = 'distribution/stage'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Expand-Archive -LiteralPath $sourceZip -DestinationPath $stage -Force
-          $launcher = Join-Path $stage 'vodka-continued-launcher.exe'
-          if (-not (Test-Path $launcher)) { throw 'Built launcher is missing from package.' }
-          Rename-Item -LiteralPath $launcher -NewName 'ARMY.exe'
+          $launcher = Join-Path $stage 'ARMY.exe'
+          if (-not (Test-Path $launcher)) { throw 'Built ARMY.exe launcher is missing from package.' }
           @'
           # ARMY — инструкция по запуску
 
