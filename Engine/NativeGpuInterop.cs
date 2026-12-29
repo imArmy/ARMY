@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace ARMY.Engine;
 
@@ -34,6 +35,14 @@ public static class NativeGpuInterop
         uint timeoutMs,
         out uint firstPixelRgba);
 
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CopyBufferAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CopyBufferAndReadback(
+        IntPtr context,
+        IntPtr sourceData,
+        ulong sizeBytes,
+        uint timeoutMs,
+        out ulong checksum);
+
     /// <summary>
     /// Uses the first high-performance DXGI hardware adapter, creates a D3D12
     /// context, clears a tiny off-screen texture and verifies the pixel readback.
@@ -61,6 +70,32 @@ public static class NativeGpuInterop
             if (result != 0)
                 return $"рендер-тест не пройден (HRESULT 0x{unchecked((uint)result):X8})";
 
+            byte[] transferPayload = new byte[64 * 1024];
+            for (int index = 0; index < transferPayload.Length; index++)
+                transferPayload[index] = (byte)((index * 37 + (index >> 8) + 0x5A) & 0xFF);
+
+            ulong expectedChecksum = 14695981039346656037UL;
+            foreach (byte value in transferPayload)
+            {
+                expectedChecksum ^= value;
+                expectedChecksum *= 1099511628211UL;
+            }
+
+            var pinned = GCHandle.Alloc(transferPayload, GCHandleType.Pinned);
+            try
+            {
+                result = CopyBufferAndReadback(context, pinned.AddrOfPinnedObject(),
+                    (ulong)transferPayload.Length, 5000, out ulong actualChecksum);
+                if (result != 0)
+                    return $"GPU buffer roundtrip не пройден (HRESULT 0x{unchecked((uint)result):X8})";
+                if (actualChecksum != expectedChecksum)
+                    return $"GPU buffer roundtrip: checksum не совпал ({actualChecksum:X16})";
+            }
+            finally
+            {
+                pinned.Free();
+            }
+
             byte red = (byte)(pixel & 0xFF);
             byte green = (byte)((pixel >> 8) & 0xFF);
             byte blue = (byte)((pixel >> 16) & 0xFF);
@@ -69,7 +104,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · нативный рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
