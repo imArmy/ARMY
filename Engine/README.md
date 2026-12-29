@@ -30,6 +30,10 @@ ARMY Engine развивается отдельно от интерфейса л
 
 Парсер дополнительно помечает небольшой набор распространённых AMD PM4 opcode (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER и синхронизацию). Неизвестные opcode остаются неизвестными; каталог не декодирует payload и не утверждает совместимость с конкретной Xbox-прошивкой или поколением GPU. Для Type-2 проверяются зарезервированные биты заголовка.
 
+### План преобразования guest-команд в D3D12
+
+Проверенные нормализованные GPU-команды преобразуются в типизированный план D3D12: создание/удаление ресурсов, барьеры состояний, копирование, dispatch и draw. Сам план пока не отправляется в native command list, а Xbox PM4 payload ещё не декодируются в эту модель.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -87,6 +91,10 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 ### PM4 opcode catalog (experimental)
 
 The parser annotates a small set of common AMD PM4 opcode IDs (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER and synchronization). Unknown opcode IDs remain unclassified; this catalog does not decode payloads or claim compatibility with a specific Xbox firmware or GPU generation. Type-2 reserved header bits are validated.
+
+### Guest-command to D3D12 translation plan
+
+Validated normalized guest GPU commands can be converted into a typed D3D12 operation plan, including resource creation/destruction, state barriers, copies, dispatch and draw. This plan is not itself submitted to a native command list, and Xbox PM4 payloads are not yet decoded into this model.
 
 ### Current backend boundary
 
