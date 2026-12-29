@@ -19,6 +19,8 @@ var checks = new List<(string Name, Action Run)>
         System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
 
         var memory = new GuestAddressSpace();
+        memory.Allocate(GuestAddressSpace.PageSize * 8,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Execute, "guest-kernel-services", 0x0000000200000000);
         var iat = memory.Allocate(GuestAddressSpace.PageSize,
             GuestMemoryAccess.Read | GuestMemoryAccess.Write, "mapped-image-data", imageBase + 0x1000);
         memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
@@ -41,6 +43,8 @@ var checks = new List<(string Name, Action Run)>
     {
         const ulong imageBase = 0x0000000140000000;
         var memory = new GuestAddressSpace();
+        memory.Allocate(GuestAddressSpace.PageSize * 3,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Execute, "guest-kernel-services", 0x0000000200000000);
         var iat = memory.Allocate(GuestAddressSpace.PageSize,
             GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-imports", imageBase + 0x1000);
         memory.WriteUInt64(iat, 0x1111);
@@ -71,6 +75,8 @@ var checks = new List<(string Name, Action Run)>
     {
         const ulong imageBase = 0x0000000140000000;
         var memory = new GuestAddressSpace();
+        memory.Allocate(GuestAddressSpace.PageSize * 2,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Execute, "guest-kernel-services", 0x0000000200000000);
         var iat = memory.Allocate(GuestAddressSpace.PageSize,
             GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-imports", imageBase + 0x1000);
         memory.WriteUInt64(iat, 0xABCD);
