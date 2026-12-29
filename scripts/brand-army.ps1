@@ -598,15 +598,14 @@ if ((Get-Item -LiteralPath $armyCyrillicFont).Length -lt 100000 -or (Get-Item -L
 
 $overlayTextPath = Join-Path $root 'crates\larp-overlay\src\text.rs'
 $overlayText = Get-Content -LiteralPath $overlayTextPath -Raw -Encoding UTF8
-$oldCjkFont = @'
-pub(super) fn cjk_font() -> &'static FontRef<'static> {
-    static FONT: LazyLock<FontRef<'static>> = LazyLock::new(|| {
-        FontRef::try_from_slice(include_bytes!("../assets/NotoSansSC.ttf")).expect("embedded CJK font")
-    });
-    &FONT
-}
-'@
-$newCjkFont = @'
+$nl = [Environment]::NewLine
+
+# Replace the CJK font declaration by position so CRLF/LF checkout settings
+# cannot make this source patch silently miss.
+$fontStart = $overlayText.IndexOf('pub(super) fn cjk_font()')
+$fontEnd = $overlayText.IndexOf('fn glyph_of(', $fontStart)
+if ($fontStart -lt 0 -or $fontEnd -lt $fontStart) { throw 'Could not locate overlay font declarations.' }
+$newFonts = @'
 pub(super) fn cjk_font() -> &'static FontRef<'static> {
     static FONT: LazyLock<FontRef<'static>> = LazyLock::new(|| {
         FontRef::try_from_slice(include_bytes!("../assets/NotoSansSC.ttf")).expect("embedded CJK font")
@@ -621,56 +620,28 @@ pub(super) fn cyrillic_font() -> &'static FontRef<'static> {
     });
     &FONT
 }
+
 '@
-# Match the declaration independent of checkout line endings and whitespace.
-# The upstream source keeps this function stable, but Windows checkouts may use CRLF.
-$fontPattern = '(?s)pub\(super\) fn cjk_font\(\).*?&FONT\s*\}'
-$fontMatch = [regex]::Match($overlayText, $fontPattern)
-if (-not $fontMatch.Success) { throw 'Could not locate the overlay CJK font declaration.' }
-$overlayText = $overlayText.Insert($fontMatch.Index + $fontMatch.Length, [Environment]::NewLine + $newCjkFont.Trim())
-$nl = [Environment]::NewLine
-# Add the Cyrillic fallback face without relying on a partial field declaration.
-$fontNewline = [Environment]::NewLine
-$penFieldOld = "    cjk: &'static FontRef<'static>,"
-if (-not $overlayText.Contains($penFieldOld)) { throw 'Could not locate overlay CJK font field.' }
-$overlayText = $overlayText.Replace($penFieldOld, $penFieldOld + $fontNewline + "    cyrillic: &'static FontRef<'static>,")
-$overlayText = $overlayText.Replace("    previous: Option<(bool, GlyphId)>,", "    previous: Option<(u8, GlyphId)>,")
-$penInitOld = '            cjk: cjk_font(),'
-if (-not $overlayText.Contains($penInitOld)) { throw 'Could not locate overlay CJK font initializer.' }
-$overlayText = $overlayText.Replace($penInitOld, $penInitOld + $fontNewline + '            cyrillic: cyrillic_font(),')
-$oldPush = @'
-    fn push(&mut self, c: char) -> (GlyphId, bool, f32) {
-        // Outfit first; CJK ideographs and full-width punctuation fall back to
-        // Noto Sans SC. ASCII letters, digits and Outfit's own symbols keep
-        // their kerning and advances exactly as before.
-        let (id, cjk) = if c.is_ascii_digit() {
-            (self.weight.digits[usize::from(c as u8 - b'0')], false)
-        } else if let Some(id) = glyph_of(&self.weight.font, c) {
-            (id, false)
-        } else if let Some(id) = glyph_of(self.cjk, c) {
-            (id, true)
-        } else {
-            (self.weight.glyph(c), false)
-        };
-        if let Some((was_cjk, previous)) = self.previous.replace((cjk, id)) {
-            if !cjk && !was_cjk {
-                self.advance += self.weight.kern.get(&(previous, id)).unwrap_or(&0.0) + self.tracking;
-            }
-        }
-        let x = self.width();
-        self.advance += if cjk {
-            // Noto's units per em is 1000, same as Outfit; use its advance.
-            self.cjk.h_advance_unscaled(id)
-        } else {
-            self.weight.font.h_advance_unscaled(id)
-        };
-        (id, cjk, x)
-    }
-'@
+$overlayText = $overlayText.Substring(0, $fontStart) + $newFonts + $overlayText.Substring($fontEnd)
+
+# Add the Cyrillic font to Pen and use a three-way fallback selector.
+$penStart = $overlayText.IndexOf('struct Pen {')
+$penEnd = $overlayText.IndexOf('}', $penStart)
+if ($penStart -lt 0 -or $penEnd -lt $penStart) { throw 'Could not locate overlay Pen structure.' }
+$penStruct = $overlayText.Substring($penStart, $penEnd - $penStart + 1)
+if (-not $penStruct.Contains("cjk: &'static FontRef<'static>,")) { throw 'Overlay Pen CJK field was not found.' }
+$penStruct = $penStruct.Replace("cjk: &'static FontRef<'static>,", "cjk: &'static FontRef<'static>," + $nl + "    cyrillic: &'static FontRef<'static>,")
+$penStruct = $penStruct.Replace('previous: Option<(bool, GlyphId)>', 'previous: Option<(u8, GlyphId)>')
+$overlayText = $overlayText.Substring(0, $penStart) + $penStruct + $overlayText.Substring($penEnd + 1)
+$overlayText = $overlayText.Replace('            cjk: cjk_font(),', '            cjk: cjk_font(),' + $nl + '            cyrillic: cyrillic_font(),')
+
+$pushStart = $overlayText.IndexOf('    fn push(&mut self, c: char)')
+$pushEnd = $overlayText.IndexOf($nl + '    }', $pushStart)
+if ($pushStart -lt 0 -or $pushEnd -lt $pushStart) { throw 'Could not locate overlay glyph push function.' }
+$pushEnd += ($nl + '    }').Length
 $newPush = @'
     fn push(&mut self, c: char) -> (GlyphId, u8, f32) {
         // 0: Outfit, 1: Noto Sans SC, 2: Noto Sans Cyrillic.
-        // Keep the original Outfit face for all glyphs it contains.
         let (id, fallback) = if c.is_ascii_digit() {
             (self.weight.digits[usize::from(c as u8 - b'0')], 0)
         } else if let Some(id) = glyph_of(&self.weight.font, c) {
@@ -696,36 +667,40 @@ $newPush = @'
         (id, fallback, x)
     }
 '@
-if (-not $overlayText.Contains($oldPush)) { throw 'Could not locate the overlay glyph fallback function.' }
-$overlayText = $overlayText.Replace($oldPush, $newPush)
-$overlayText = $overlayText.Replace("let font = if key.cjk { cjk_font() } else { &key.face.weight().font };", "let font = match key.fallback { 1 => cjk_font(), 2 => cyrillic_font(), _ => &key.face.weight().font };")
-$overlayText = $overlayText.Replace("    cjk: bool," + $nl + "}", "    fallback: u8," + $nl + "}")
-$overlayText = $overlayText.Replace("let (glyph, cjk, offset) = pen.push(c);", "let (glyph, fallback, offset) = pen.push(c);")
-$overlayText = $overlayText.Replace("                cjk," + $nl + "            };", "                fallback," + $nl + "            };")
-if ($overlayText.Contains("key.cjk") -or $overlayText.Contains("cjk: bool") -or $overlayText.Contains("(GlyphId, bool, f32)")) {
+$overlayText = $overlayText.Substring(0, $pushStart) + $newPush + $overlayText.Substring($pushEnd)
+
+$overlayText = $overlayText.Replace('let font = if key.cjk { cjk_font() } else { &key.face.weight().font };', 'let font = match key.fallback { 1 => cjk_font(), 2 => cyrillic_font(), _ => &key.face.weight().font };')
+$keyStart = $overlayText.IndexOf('struct Key {')
+$keyEnd = $overlayText.IndexOf('}', $keyStart)
+if ($keyStart -lt 0 -or $keyEnd -lt $keyStart) { throw 'Could not locate overlay glyph cache key.' }
+$keyStruct = $overlayText.Substring($keyStart, $keyEnd - $keyStart + 1)
+if (-not $keyStruct.Contains('cjk: bool,')) { throw 'Overlay glyph cache CJK selector was not found.' }
+$keyStruct = $keyStruct.Replace('cjk: bool,', 'fallback: u8,')
+$overlayText = $overlayText.Substring(0, $keyStart) + $keyStruct + $overlayText.Substring($keyEnd + 1)
+$overlayText = $overlayText.Replace('let (glyph, cjk, offset) = pen.push(c);', 'let (glyph, fallback, offset) = pen.push(c);')
+$overlayText = $overlayText.Replace('                cjk,', '                fallback,')
+if ($overlayText.Contains('key.cjk') -or $overlayText.Contains('cjk: bool') -or $overlayText.Contains('(GlyphId, bool, f32)')) {
     throw 'Cyrillic font integration left an obsolete boolean glyph selector in text.rs.'
 }
-if (-not $overlayText.Contains('include_bytes!("../assets/NotoSans-Regular.ttf")') -or -not $overlayText.Contains('self.cyrillic.h_advance_unscaled(id)')) {
-    throw 'Cyrillic font integration did not apply completely.'
-}
-$oldTest = @'
-    #[test]
-    fn numbers_stay_put_and_letters_kern()
-'@
+
+# Test every Russian Cyrillic letter so missing glyphs cannot regress.
+$testFunction = $overlayText.IndexOf('fn numbers_stay_put_and_letters_kern()')
+$testStart = $overlayText.LastIndexOf('    #[test]', $testFunction)
+if ($testFunction -lt 0 -or $testStart -lt 0) { throw 'Could not locate overlay text unit test insertion point.' }
 $newTest = @'
     #[test]
     fn russian_cyrillic_glyphs_are_embedded_and_measurable() {
         for character in "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя".chars() {
             assert!(glyph_of(cyrillic_font(), character).is_some(), "missing glyph {character}");
         }
-        assert!(measure("Память видеокарты", TextStyle::new(Face::Regular, 14.5)) > 0.0);
+        assert!(measure("Память видеокарты", BODY) > 0.0);
     }
 
-    #[test]
-    fn numbers_stay_put_and_letters_kern()
 '@
-if (-not $overlayText.Contains($oldTest)) { throw 'Could not locate overlay text unit test insertion point.' }
-$overlayText = $overlayText.Replace($oldTest, $newTest)
+$overlayText = $overlayText.Substring(0, $testStart) + $newTest + $overlayText.Substring($testStart)
+if (-not $overlayText.Contains('include_bytes!("../assets/NotoSans-Regular.ttf")') -or -not $overlayText.Contains('self.cyrillic.h_advance_unscaled(id)')) {
+    throw 'Cyrillic font integration did not apply completely.'
+}
 Set-Content -LiteralPath $overlayTextPath -Value $overlayText -Encoding UTF8
 
 # Each visible VRAM tier now sets the runtime's actual --card-budget and
