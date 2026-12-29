@@ -52,23 +52,38 @@ public sealed class GuestPeExecutionPipeline
         GuestCpuRunResult? execution = null;
         var errors = new List<string>();
         var cleanupSucceeded = false;
+        GuestModuleReferenceLease? dependencyLease = null;
         try
         {
-            var imports = _importBinder.InspectAndBind(peFile, memory, image.ImageBase, resolver);
-            if (!imports.Success)
+            var importInspection = new GuestPeImportInspector().Inspect(peFile);
+            if (!importInspection.Success)
             {
-                errors.AddRange(imports.Errors);
+                errors.AddRange(importInspection.Errors);
             }
             else
             {
-                using (var thread = GuestThreadContext.Create(
-                           memory, image.EntryPoint, integerArguments, stackSize))
+                var imports = _importBinder.Bind(memory, image.ImageBase, importInspection.Imports, resolver);
+                if (!imports.Success)
                 {
-                    execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions, services);
+                    errors.AddRange(imports.Errors);
                 }
+                else if (!resolver.TryAcquireModuleReferences(
+                             importInspection.Imports.Select(item => item.Module), out dependencyLease) ||
+                         dependencyLease is null)
+                {
+                    errors.Add("A guest import dependency was unloaded while the image was being linked.");
+                }
+                else
+                {
+                    using (var thread = GuestThreadContext.Create(
+                               memory, image.EntryPoint, integerArguments, stackSize))
+                    {
+                        execution = _interpreter.Run(memory, thread.Cpu, maximumInstructions, services);
+                    }
 
-                if (!execution.Success && execution.Error is not null)
-                    errors.Add(execution.Error);
+                    if (!execution.Success && execution.Error is not null)
+                        errors.Add(execution.Error);
+                }
             }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
@@ -79,6 +94,7 @@ public sealed class GuestPeExecutionPipeline
         finally
         {
             cleanupSucceeded = image.Unmap() && memory.AllocatedBytes == baselineAllocatedBytes;
+            dependencyLease?.Dispose();
         }
 
         return new(execution?.Success == true, image.ImageBase, execution,
