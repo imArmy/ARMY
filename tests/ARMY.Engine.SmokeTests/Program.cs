@@ -519,7 +519,7 @@ var checks = new List<(string Name, Action Run)>
         File.WriteAllText(Path.Combine(runtimeDirectory, "vodka-continued.exe"), "runtime");
         File.WriteAllText(Path.Combine(runtimeDirectory, "vodka-continued-launcher.exe"), "launcher");
 
-        var plan = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory);
+        var plan = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "vodka-continued");
         Assert(plan.Backend.Id == "vodka-continued", "Unexpected backend selected.");
         Assert(plan.RuntimeExecutable == Path.Combine(runtimeDirectory, "vodka-continued.exe"),
             "The backend did not own the runtime executable path.");
@@ -537,7 +537,7 @@ var checks = new List<(string Name, Action Run)>
         Directory.CreateDirectory(runtimeDirectory);
         File.WriteAllText(Path.Combine(gameDirectory, "GTA6.exe"), "game");
         var threw = false;
-        try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory); }
+        try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "vodka-continued"); }
         catch (InvalidOperationException ex) { threw = ex.Message.Contains("runtime", StringComparison.OrdinalIgnoreCase); }
         Assert(threw, "Missing runtime executables must block launch-plan creation.");
     }),
