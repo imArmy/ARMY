@@ -49,7 +49,7 @@ The runtime is a compatibility layer for supported Xbox Series game files; it is
 
 1. Download and run the latest successful **ARMY-Windows-x64** artifact from [GitHub Actions](https://github.com/imArmy/ARMY/actions/workflows/build.yml).
 2. In ARMY, select the folder containing the supported game files (including `game_scarlett_master.exe`).
-3. Press **Install game environment** or **Play**. ARMY downloads the stable runtime from its official upstream release, checks the SHA-256 digest published with that release and installs it under `%LOCALAPPDATA%\\ARMY\\Runtime`.
+3. Press **Install game environment** or **Play**. ARMY downloads the stable runtime from its official upstream release, checks the SHA-256 digest published with that release and installs it under `%LOCALAPPDATA%\ARMY\Runtime`.
 4. ARMY runs the runtime's included, checksum-verifying component installer for Direct3D 12, replacement shaders, DLSS, Streamline, FSR and SDL3.
 5. Press **Prepare shaders** to pre-translate shaders and warm the supported pipeline cache. Full preparation can take a while.
 6. Press **Play**. ARMY locates `game_scarlett_master.exe` automatically and launches it through the runtime CLI; no EXE picker or second launcher window is required.
@@ -64,7 +64,7 @@ ARMY currently uses the runtime's documented **Full** mode and passes the same a
 
 ARMY stores its own configuration, runtime download, logs, and save workspace under:
 
-`%LOCALAPPDATA%\\ARMY\\`
+`%LOCALAPPDATA%\ARMY\`
 
 The runtime is installed in an ARMY-managed folder and uses a portable configuration there. This keeps its game path, settings, shader cache and saves separate from another existing runtime installation.
 
