@@ -11,6 +11,7 @@ namespace ARMY.Engine;
 public static class NativeGpuInterop
 {
     private const string LibraryName = "ArmyNativeGpu.dll";
+    private const uint WarpAdapter = 0xFFFFFFFFu;
 
     [DllImport(LibraryName, EntryPoint = "ArmyNative_GetAbiVersion", CallingConvention = CallingConvention.Cdecl)]
     private static extern uint GetAbiVersion();
@@ -46,7 +47,13 @@ public static class NativeGpuInterop
             if (GetAbiVersion() != 1)
                 return "несовместимая версия нативного модуля";
 
+            string adapterMode = "аппаратный GPU";
             int result = CreateContext(0, out context);
+            if (result != 0 || context == IntPtr.Zero)
+            {
+                result = CreateContext(WarpAdapter, out context);
+                adapterMode = "программный WARP fallback";
+            }
             if (result != 0 || context == IntPtr.Zero)
                 return $"D3D12 недоступен (HRESULT 0x{unchecked((uint)result):X8})";
 
@@ -62,7 +69,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · нативный рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · нативный рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
