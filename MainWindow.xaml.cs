@@ -148,6 +148,9 @@ public partial class MainWindow : Window
         var display = displayWidth > 0 && displayHeight > 0 ? $"{displayWidth} × {displayHeight}" : "Не удалось определить";
         var ramText = ramGb > 0 ? $"{ramGb:0.0} ГБ" : "Не удалось определить";
         var gpuText = vramKnown ? $"{gpuName} · {vramGb:0.0} ГБ выделенной VRAM" : $"{gpuName} · объём выделенной VRAM не определён";
+        var nativeGpuStatus = NativeGpuInterop.RunSelfTest();
+        gpuText += Environment.NewLine + "ARMY Native: " + nativeGpuStatus;
+        WriteStaticLog("Native GPU self-test: " + nativeGpuStatus);
 
         string profile;
         string advice;
