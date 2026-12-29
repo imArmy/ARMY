@@ -680,14 +680,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private static int ParseBoundedInt(string? value, int min, int max, string label)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return 0;
-        if (!int.TryParse(value, out var parsed) || parsed < min || parsed > max)
-            throw new ArgumentOutOfRangeException(label, $"Укажи число от {min} до {max}.");
-        return parsed;
-    }
-
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери корневую папку ARMY для профилей сохранений", UseDescriptionForTitle = true };
