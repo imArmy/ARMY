@@ -92,6 +92,54 @@ var checks = new List<(string Name, Action Run)>
             "A failed bind must preserve original guest memory protection.");
     }),
 
+    ("Inspect AMD64 PE exports by name and ordinal without loading DLLs", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110); // Export directory RVA.
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x210); // Ordinal base.
+        BitConverter.GetBytes(2u).CopyTo(bytes, 0x214); // Number of functions.
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x218); // Number of names.
+        BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C); // Address table.
+        BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220); // Name pointer table.
+        BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224); // Ordinal table.
+        BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240); // Function ordinal 1.
+        BitConverter.GetBytes(0x1070u).CopyTo(bytes, 0x244); // Forwarder ordinal 2.
+        BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248); // Name RVA.
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C); // Name -> function index 0.
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+        System.Text.Encoding.ASCII.GetBytes("KERNEL32.Sleep\\0").CopyTo(bytes, 0x270);
+
+        var result = new GuestPeExportInspector().Inspect(bytes);
+        Assert(result.Success && result.OrdinalBase == 1 && result.Exports.Count == 2,
+            "The PE export directory should expose both function ordinals.");
+        Assert(result.Exports[0].Name == "ArmyInitialize" &&
+               result.Exports[0].Ordinal == 1 && result.Exports[0].FunctionRva == 0x1060,
+            "The named PE export was parsed incorrectly.");
+        Assert(result.Exports[1].Name == string.Empty &&
+               result.Exports[1].Ordinal == 2 && result.Exports[1].IsForwarded,
+            "The ordinal-only forwarded export should be identified without being resolved.");
+    }),
+    ("Reject malformed AMD64 PE export ordinal tables", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
+        BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
+        BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220);
+        BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224);
+        BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240);
+        BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
+        BitConverter.GetBytes((ushort)4).CopyTo(bytes, 0x24C); // Out of range.
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+
+        var result = new GuestPeExportInspector().Inspect(bytes);
+        Assert(!result.Success && result.Exports.Count == 0,
+            "An out-of-range export ordinal index must be rejected.");
+    }),
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
