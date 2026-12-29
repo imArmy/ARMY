@@ -89,7 +89,7 @@
       <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="16,0,0,0" VerticalAlignment="Center"><TextBlock Text="PREVIEW" FontSize="8" Foreground="{DynamicResource AccentText}" FontWeight="Bold"/></Border>
      </StackPanel>
      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-      <Button x:Name="PlayButton" Content="▶  ЗАПУСТИТЬ ИГРУ" Height="38" MinWidth="156" Padding="14,6" FontSize="11" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Click="Play_Click" Margin="0,0,12,0"/>
+      <Button x:Name="PlayButton" Content="⌕  ПРОВЕРИТЬ СБОРКУ" Height="38" MinWidth="156" Padding="14,6" FontSize="11" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Click="Play_Click" Margin="0,0,12,0"/>
       <TextBlock Text="ARMY DESKTOP  ·  0.7" Foreground="{DynamicResource Muted}" FontSize="9" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <Button Content="—" Width="38" Padding="8,5" Click="Minimize_Click"/>
       <Button Content="□" Width="38" Padding="8,5" Margin="6,0" Click="Maximize_Click"/>
