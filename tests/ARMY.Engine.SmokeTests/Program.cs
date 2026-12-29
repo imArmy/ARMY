@@ -68,6 +68,7 @@ var checks = new List<(string Name, Action Run)>
         var imageBytes = CreatePe32PlusFixture();
         var result = new GuestPeImageMapper().Map(imageBytes, memory);
         Assert(result.Success && result.Image is not null, "A valid AMD64 PE32+ image should map.");
+        Assert(result.Limitations.Count >= 4, "The mapper must report unsupported loader operations explicitly.");
         var mapped = result.Image!;
         Assert(mapped.ImageBase == 0x0000000140000000UL && mapped.EntryPoint == 0x0000000140001000UL,
             "The mapped image base or entry point is incorrect.");
