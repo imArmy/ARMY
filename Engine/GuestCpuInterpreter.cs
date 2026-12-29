@@ -179,7 +179,7 @@ public sealed class GuestCpuInterpreter
                     return Success(updated, 10);
                 }
 
-                if (operation is 0x89 or 0x8B or 0x8D or 0x01 or 0x03 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85)
+                if (operation is 0x89 or 0x8B or 0x8D or 0x01 or 0x03 or 0x09 or 0x0B or 0x21 or 0x23 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85)
                 {
                     var instruction = memory.ReadExecutable(context.Rip, 3);
                     var modRm = instruction[2];
@@ -205,8 +205,8 @@ public sealed class GuestCpuInterpreter
                     if (operation == 0x8D)
                         return Unsupported(context, "LEA requires a memory addressing form.");
 
-                    var left = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? reg : rm);
-                    var right = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? rm : reg);
+                    var left = GetRegister(context, operation is 0x03 or 0x0B or 0x23 or 0x2B or 0x33 or 0x3B ? reg : rm);
+                    var right = GetRegister(context, operation is 0x03 or 0x0B or 0x23 or 0x2B or 0x33 or 0x3B ? rm : reg);
                     var updated = context with { Rip = checked(context.Rip + 3) };
 
                     switch (operation)
@@ -223,6 +223,22 @@ public sealed class GuestCpuInterpreter
                             var result = unchecked(left + right);
                             updated = SetRegister(updated, operation == 0x01 ? rm : reg, result);
                             updated = updated with { Rflags = AddFlags(left, right, result) };
+                            break;
+                        }
+                        case 0x09:
+                        case 0x0B:
+                        {
+                            var result = left | right;
+                            updated = SetRegister(updated, operation == 0x09 ? rm : reg, result);
+                            updated = updated with { Rflags = LogicFlags(result) };
+                            break;
+                        }
+                        case 0x21:
+                        case 0x23:
+                        {
+                            var result = left & right;
+                            updated = SetRegister(updated, operation == 0x21 ? rm : reg, result);
+                            updated = updated with { Rflags = LogicFlags(result) };
                             break;
                         }
                         case 0x29:
