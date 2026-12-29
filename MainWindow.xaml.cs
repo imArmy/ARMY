@@ -23,7 +23,6 @@ public partial class MainWindow : Window
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
-    private int? _runtimeProcessId;
     private bool _gameWasDetected;
     private bool _changingTheme;
     private readonly HashSet<int> _trackedGameProcessIds = new();
@@ -43,7 +42,7 @@ public partial class MainWindow : Window
         InstallRuntimeButton.Visibility = Visibility.Collapsed;
         PrepareShadersButton.Visibility = Visibility.Collapsed;
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
-            GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
+            GameStatusText.Text = "Папка игры сохранена. ARMY Native проверит её формат; запуск появится после реализации движка.";
         WriteLog("ARMY started.");
         _ = RefreshSystemRecommendationsAsync();
     }
@@ -420,7 +419,7 @@ public partial class MainWindow : Window
             MessageBox.Show(
                 "ARMY проверил EXE, но текущий интерпретатор поддерживает только ограниченный набор инструкций. " +
                 "Полноценный Windows/Xbox ABI, системные службы и графический движок игры ещё не готовы. " +
-                "Запуск через Vodka или другую стороннюю среду отключён.",
+                "Автоматический запуск через сторонние среды отключён.",
                 "ARMY Native · разработка", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -466,7 +465,6 @@ public partial class MainWindow : Window
                 }
 
                 var known = new HashSet<int>(_trackedGameProcessIds);
-                if (_runtimeProcessId is int rootPid) known.Add(rootPid);
                 var changed = true;
                 while (changed)
                 {
@@ -525,7 +523,6 @@ public partial class MainWindow : Window
 
             _gameWatchTimer?.Stop();
             _launchedGameProcessName = null;
-            _runtimeProcessId = null;
             _trackedGameProcessIds.Clear();
             ExitGameButton.IsEnabled = false;
             if (_gameWasDetected)
@@ -862,7 +859,7 @@ public partial class MainWindow : Window
 
     private bool IsGameRunning()
     {
-        var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : ResolveRuntimeGameExecutable(_settings.GameDirectory);
+        var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : GameInstallationInspector.FindExecutable(_settings.GameDirectory);
         return gameExe is not null && IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe));
     }
 
@@ -995,7 +992,6 @@ public partial class MainWindow : Window
         public string? GameExecutable { get; set; }
         public string? SaveDirectory { get; set; }
         public string ActiveSaveProfile { get; set; } = "Основное";
-        public string? RuntimeDirectory { get; set; }
         public string Theme { get; set; } = "Violet Night";
         public string ConsoleProfile { get; set; } = "auto";
         public string ShaderPrepareMode { get; set; } = "auto";
