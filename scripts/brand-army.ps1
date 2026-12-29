@@ -636,9 +636,9 @@ $overlayText = $overlayText.Substring(0, $penStart) + $penStruct + $overlayText.
 $overlayText = $overlayText.Replace('            cjk: cjk_font(),', '            cjk: cjk_font(),' + $nl + '            cyrillic: cyrillic_font(),')
 
 $pushStart = $overlayText.IndexOf('    fn push(&mut self, c: char)')
-$pushEnd = $overlayText.IndexOf($nl + '    }', $pushStart)
+$pushEnd = $overlayText.IndexOf('    }', $pushStart)
 if ($pushStart -lt 0 -or $pushEnd -lt $pushStart) { throw 'Could not locate overlay glyph push function.' }
-$pushEnd += ($nl + '    }').Length
+$pushEnd += 5
 $newPush = @'
     fn push(&mut self, c: char) -> (GlyphId, u8, f32) {
         // 0: Outfit, 1: Noto Sans SC, 2: Noto Sans Cyrillic.
