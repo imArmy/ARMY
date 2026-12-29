@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace ARMY.Engine;
+
+public sealed record D3D12GuestExecutionResult(
+    bool IsSuccess,
+    IReadOnlyList<ulong> CopyChecksums,
+    IReadOnlyList<string> Errors);
+
+/// <summary>
+/// Executes the supported buffer subset of a validated D3D12 translation plan.
+/// Dispatch and draw remain explicitly unsupported until their guest pipeline
+/// state and shader bindings are represented by the command model.
+/// </summary>
+public static class D3D12GuestCommandExecutor
+{
+    private const string LibraryName = "ArmyNativeGpu.dll";
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CreateBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateBuffer(IntPtr context, ulong sizeBytes, uint heapType, out IntPtr buffer);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_WriteDefaultBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int WriteDefaultBuffer(IntPtr context, IntPtr destination, IntPtr data, ulong sizeBytes, uint timeoutMs);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_TransitionBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int TransitionBuffer(IntPtr context, IntPtr buffer, uint beforeState, uint afterState, uint timeoutMs);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CopyBufferRegionAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CopyBufferRegionAndReadback(
+        IntPtr context, IntPtr source, IntPtr destination,
+        ulong sourceOffset, ulong destinationOffset, ulong sizeBytes,
+        uint timeoutMs, out ulong checksum);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_DestroyBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void DestroyBuffer(IntPtr buffer);
+
+    public static D3D12GuestExecutionResult Execute(
+        IntPtr context,
+        D3D12TranslationResult plan,
+        IReadOnlyDictionary<uint, byte[]>? initialData = null,
+        uint timeoutMs = 5000)
+    {
+        if (context == IntPtr.Zero)
+            return Failure("A valid native D3D12 context is required.");
+        if (plan is null || !plan.IsValid)
+            return Failure("Only a valid translated command plan can be executed.");
+        if (plan.Commands.Count > GuestGpuCommandStream.MaximumCommands)
+            return Failure("The translated command plan exceeds the command limit.");
+
+        var buffers = new Dictionary<uint, IntPtr>();
+        var checksums = new List<ulong>();
+        try
+        {
+            foreach (var command in plan.Commands)
+            {
+                int result;
+                switch (command.Kind)
+                {
+                    case D3D12PlannedCommandKind.CreateBuffer:
+                        result = CreateBuffer(context, command.Size, 0, out var created);
+                        if (result != 0 || created == IntPtr.Zero)
+                            return Failure($"D3D12 buffer creation failed (HRESULT 0x{unchecked((uint)result):X8}).", checksums);
+                        buffers.Add(command.Resource, created);
+
+                        if (initialData is not null &&
+                            initialData.TryGetValue(command.Resource, out var bytes) &&
+                            bytes.Length > 0)
+                        {
+                            var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                            try
+                            {
+                                result = WriteDefaultBuffer(context, created,
+                                    pin.AddrOfPinnedObject(), (ulong)bytes.Length, timeoutMs);
+                            }
+                            finally
+                            {
+                                pin.Free();
+                            }
+                            if (result != 0)
+                                return Failure($"D3D12 buffer upload failed for resource {command.Resource} (HRESULT 0x{unchecked((uint)result):X8}).", checksums);
+                        }
+                        break;
+
+                    case D3D12PlannedCommandKind.ResourceBarrier:
+                        if (!buffers.TryGetValue(command.Resource, out var barrierBuffer))
+                            return Failure($"Resource {command.Resource} is not alive at its barrier.", checksums);
+                        result = TransitionBuffer(context, barrierBuffer,
+                            (uint)command.Before, (uint)command.After, timeoutMs);
+                        if (result != 0)
+                            return Failure($"D3D12 resource transition failed for resource {command.Resource} (HRESULT 0x{unchecked((uint)result):X8}).", checksums);
+                        break;
+
+                    case D3D12PlannedCommandKind.CopyBuffer:
+                        if (!buffers.TryGetValue(command.Resource, out var source) ||
+                            !buffers.TryGetValue(command.OtherResource, out var destination))
+                            return Failure("A buffer copy references a resource that is not alive.", checksums);
+                        result = CopyBufferRegionAndReadback(context, source, destination,
+                            command.Offset, command.OtherOffset, command.Size, timeoutMs, out ulong checksum);
+                        if (result != 0)
+                            return Failure($"D3D12 buffer copy failed (HRESULT 0x{unchecked((uint)result):X8}).", checksums);
+                        checksums.Add(checksum);
+                        break;
+
+                    case D3D12PlannedCommandKind.DestroyResource:
+                        if (!buffers.Remove(command.Resource, out var removed))
+                            return Failure($"Resource {command.Resource} was already destroyed or never created.", checksums);
+                        DestroyBuffer(removed);
+                        break;
+
+                    case D3D12PlannedCommandKind.Dispatch:
+                        return Failure("Dispatch execution is not wired to guest shader/pipeline bindings yet.", checksums);
+
+                    case D3D12PlannedCommandKind.Draw:
+                        return Failure("Draw execution is not wired to guest vertex/pipeline state yet.", checksums);
+
+                    default:
+                        return Failure($"Unsupported translated command kind: {command.Kind}.", checksums);
+                }
+            }
+
+            return new(true, checksums, Array.Empty<string>());
+        }
+        catch (Exception ex)
+        {
+            return Failure("Native D3D12 command execution failed: " + ex.Message, checksums);
+        }
+        finally
+        {
+            foreach (var buffer in buffers.Values)
+            {
+                try { DestroyBuffer(buffer); } catch { }
+            }
+        }
+    }
+
+    private static D3D12GuestExecutionResult Failure(string error, IReadOnlyList<ulong>? checksums = null) =>
+        new(false, checksums ?? Array.Empty<ulong>(), new[] { error });
+}
