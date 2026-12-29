@@ -102,7 +102,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sourceZip = 'vendor/vodka-continued/dist/vodka-continued-win64.zip'
+          $sourceZip = 'vendor/vodka-continued/dist/army-core-win64.zip'
           if (-not (Test-Path $sourceZip)) { throw "Build output missing: $sourceZip" }
           $stage = 'distribution/stage'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -118,11 +118,11 @@ jobs:
           3. Запустите ARMY.exe.
           4. Укажите свою законно приобретённую поддерживаемую установку игры и выполните проверки подготовки.
 
-          vodka-continued.exe — внутреннее имя игрового runtime, необходимое для совместимости с загрузчиком. Пользовательский продукт и лаунчер называются ARMY.
+          ARMY-CORE.exe — внутренний исполняемый файл игрового runtime, необходимое для совместимости с загрузчиком. Пользовательский продукт и лаунчер называются ARMY.
 
           Требуется Windows 11 x64 и совместимая видеокарта DirectX 12. Экспериментальный native renderer поддерживает только указанные в документации конфигурации и версии игры; обычный renderer остаётся резервным вариантом. Производительность и FPS заранее не гарантируются.
 
-          В сборку включён изменённый код Vodka Continued под GPL-3.0-or-later. Исходный проект: https://git.gtahub.st/ClemEsBot1/vodka-continued
+          В сборку включён изменённый код Vodka Continued под GPL-3.0-or-later. Основа проекта: Vodka Continued (GPL-3.0-or-later), исходники и сведения об авторах сохранены в LICENSE и THIRD-PARTY-LICENSES
           Сведения об авторах, лицензии и сторонних компонентах находятся в LICENSE, native/NOTICE.md, native/CREDITS.md и native/THIRD-PARTY-LICENSES.txt.
           '@ | Set-Content -LiteralPath (Join-Path $stage 'README_RU.txt') -Encoding UTF8
           Copy-Item (Join-Path $stage 'README.md') (Join-Path $stage 'README_EN.txt') -Force
