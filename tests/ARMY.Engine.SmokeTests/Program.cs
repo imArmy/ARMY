@@ -467,6 +467,38 @@ var checks = new List<(string Name, Action Run)>
         catch (ArgumentOutOfRangeException) { threw = true; }
         Assert(threw, "Invalid aspect ratios must be rejected.");
     }),
+    ("Inspect Xbox GDK package manifests without executing game files", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        File.WriteAllText(Path.Combine(temp.Path, "gameos.xvd"), "XVD-placeholder");
+        File.WriteAllText(Path.Combine(temp.Path, "MicrosoftGame.Config"), "<Game xmlns=\"urn:test\"><TitleId>1234</TitleId></Game>");
+        File.WriteAllText(Path.Combine(temp.Path, "AppxManifest.xml"),
+            "<Package xmlns=\"urn:test\"><Identity Name=\"Example.Game\" ProcessorArchitecture=\"x64\"/><Applications><Application Id=\"Game\" Executable=\"game.exe\" EntryPoint=\"Windows.FullTrustApplication\"/></Applications></Package>");
+        File.WriteAllText(Path.Combine(temp.Path, "game_scarlett_master"), "not-an-executable");
+
+        var report = new XboxPackageLayoutInspector().Inspect(temp.Path);
+        Assert(report.LooksLikeXboxGdkPackage, "Xbox package markers should be detected.");
+        Assert(report.HasGameOsXvd && report.HasMicrosoftGameConfig && report.HasAppxManifest,
+            "The XVD and both manifest files should be detected.");
+        Assert(report.PackageName == "Example.Game" && report.ProcessorArchitecture == "x64",
+            "Appx identity metadata should be extracted.");
+        Assert(report.Applications.Count == 1 && report.Applications[0].Executable == "game.exe",
+            "Application launch metadata should be extracted.");
+        Assert(report.ExecutableCandidates.Count == 0,
+            "A filename without an MZ header must not be reported as a PE executable.");
+        Assert(report.Warnings.Any(w => w.Contains("not mounted", StringComparison.OrdinalIgnoreCase)),
+            "The report must clearly state that XVD contents were not inspected.");
+    }),
+    ("Reject unsafe Xbox package XML declarations", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        File.WriteAllText(Path.Combine(temp.Path, "AppxManifest.xml"),
+            "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///secret\">]><Package>&e;</Package>");
+        var report = new XboxPackageLayoutInspector().Inspect(temp.Path);
+        Assert(report.HasAppxManifest, "The manifest should still be detected.");
+        Assert(report.Warnings.Any(w => w.Contains("could not be safely parsed", StringComparison.OrdinalIgnoreCase)),
+            "DTD and external entity declarations must be rejected.");
+    }),
 };
 
 var failures = new List<string>();
