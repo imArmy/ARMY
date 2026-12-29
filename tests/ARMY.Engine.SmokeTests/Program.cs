@@ -135,8 +135,8 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1070u).CopyTo(bytes, 0x244); // Forwarder ordinal 2.
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248); // Name RVA.
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C); // Name -> function index 0.
-        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
-        System.Text.Encoding.ASCII.GetBytes("KERNEL32.Sleep\\0").CopyTo(bytes, 0x270);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\0").CopyTo(bytes, 0x250);
+        System.Text.Encoding.ASCII.GetBytes("KERNEL32.Sleep\0").CopyTo(bytes, 0x270);
 
         var result = new GuestPeExportInspector().Inspect(bytes);
         Assert(result.Success && result.OrdinalBase == 1 && result.Exports.Count == 2,
@@ -163,7 +163,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240);
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
         BitConverter.GetBytes((ushort)4).CopyTo(bytes, 0x24C); // Out of range.
-        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\0").CopyTo(bytes, 0x250);
 
         var result = new GuestPeExportInspector().Inspect(bytes);
         Assert(!result.Success && result.Exports.Count == 0,
@@ -184,7 +184,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1090u).CopyTo(bytes, 0x244); // Ordinal-only export.
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
-        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\0").CopyTo(bytes, 0x250);
 
         var memory = new GuestAddressSpace();
         var mapped = new GuestPeImageMapper().Map(bytes, memory);
@@ -223,7 +223,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0u).CopyTo(bytes, 0x218);
         BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
         BitConverter.GetBytes(0x1070u).CopyTo(bytes, 0x240);
-        System.Text.Encoding.ASCII.GetBytes("not-a-forwarder\\0").CopyTo(bytes, 0x270);
+        System.Text.Encoding.ASCII.GetBytes("not-a-forwarder\0").CopyTo(bytes, 0x270);
 
         var result = new GuestPeExportInspector().Inspect(bytes);
         Assert(!result.Success && result.Exports.Count == 0,
