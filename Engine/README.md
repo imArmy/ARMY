@@ -25,8 +25,8 @@ ARMY Engine развивается отдельно от интерфейса л
 
 - **Integrated pipeline:** `GuestPeExecutionPipeline` connects PE mapping, import inspection/binding, Windows x64 thread setup and bounded CPU execution, then releases the mapped image and guest stack while preserving pre-existing guest allocations. The smoke test uses a synthetic PE fixture only.
 
-- **Implemented:** a fail-closed interpreter for NOP, selected REX.W register/immediate MOV, stack-relative/SIB/displacement MOV and LEA, register-only ADD/SUB/OR/AND/XOR/CMP/TEST, selected immediate arithmetic, PUSH/POP (including immediate pushes), LEAVE, short/near JZ/JNZ/JMP, relative CALL, and RET/RET imm16. The bounded run loop stops on the guest return sentinel, first unsupported/faulting instruction, or instruction budget (maximum 1,000,000). Memory operands and the rest of AMD64 remain unsupported.
-- **Not implemented:** a complete x64 ISA, ModRM/SIB memory operands, arithmetic/flags, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
+- **Implemented:** a fail-closed interpreter for a bounded subset of 32/64-bit MOV, stack-relative/SIB/displacement/RIP-relative MOV and LEA, register-only ADD/SUB/OR/AND/XOR/CMP/TEST, selected immediate arithmetic, PUSH/POP (including immediate pushes), LEAVE, short/near JZ/JNZ/JMP, relative CALL, and RET/RET imm16. 32-bit register writes zero-extend. The run loop stops on the guest return sentinel, first unsupported/faulting instruction, or instruction budget (maximum 1,000,000). Arithmetic memory operands, byte/word operations and most of AMD64 remain unsupported.
+- **Not implemented:** a complete x64 ISA, general memory-operand ALU instructions, byte/word operations, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
 
 ### AMD PM4 packet framing (experimental parser slice)
 
