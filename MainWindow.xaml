@@ -59,6 +59,16 @@
 </Grid>
 </StackPanel>
 </Border>
+<Border Background="#171324" BorderBrush="#4C376F" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
+<StackPanel><TextBlock Text="ГРАФИЧЕСКИЕ ТЕХНОЛОГИИ" Style="{StaticResource Eyebrow}" Foreground="#C5AEFF"/>
+<TextBlock Text="Upscaling &amp; Frame Generation" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,6"/>
+<UniformGrid Columns="3" Margin="0,8,0,8">
+<Border Background="#211B30" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="NVIDIA DLSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="#211B30" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="AMD FSR" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="#211B30" CornerRadius="9" Padding="12"><StackPanel><TextBlock Text="Intel XeSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="#A69DB8" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+</UniformGrid>
+<TextBlock Text="ARMY устанавливает необходимые библиотеки DLSS, Streamline, FSR, XeSS и MFG Unlocker и проверяет их наличие. Выбор апскейлера и генерации кадров выполняется в меню графики самой игровой среды (F10), если конкретная функция поддерживается видеокартой и сборкой игры. Установка DLL сама по себе не включает генерацию кадров." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
+</StackPanel></Border>
 <Border Background="#12111A" BorderBrush="#2A2737" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
 <StackPanel>
 <TextBlock Text="ПАМЯТЬ И ПРОИЗВОДИТЕЛЬНОСТЬ" Style="{StaticResource Eyebrow}"/>
@@ -91,7 +101,7 @@
 <TextBlock Text="Пользовательские параметры runtime" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,5"/>
 <TextBlock Text="Добавляй документированные параметры в формате LARP_NAME=значение — по одному на строку. Они применяются только к процессу игры." Foreground="#9690A5" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,12"/>
 <TextBox x:Name="CustomEnvironmentBox" MinHeight="105" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C" Padding="10" FontFamily="Consolas" FontSize="11"/>
-<TextBlock Text="Примеры: LARP_D3D12_BG_MODE=commit  •  LARP_HOLD_FREED=1  •  LARP_PRELOAD_LATER=0" Foreground="#777184" FontSize="9" TextWrapping="Wrap" Margin="0,9,0,0"/>
+<TextBlock Text="Примеры: LARP_ALIAS_SHARE=0  •  LARP_TRIM_EMPTY_PAGES=0  •  LARP_COMPUTE_RUN=8  •  LARP_LOG_HITCH_DETAIL=1" Foreground="#777184" FontSize="9" TextWrapping="Wrap" Margin="0,9,0,0"/>
 </StackPanel>
 </Border>
 <Border Background="#1D1730" BorderBrush="#4B3B68" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,16,0,0">
