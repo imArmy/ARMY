@@ -1,0 +1,31 @@
+name: Build ARMY for Windows
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Install .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore ARMY.csproj
+      - name: Publish self-contained Windows x64
+        run: dotnet publish ARMY.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
+      - name: Upload ARMY executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARMY-Windows-x64
+          path: bin/Release/net8.0-windows/win-x64/publish/ARMY.exe
+          if-no-files-found: error
+          retention-days: 14
