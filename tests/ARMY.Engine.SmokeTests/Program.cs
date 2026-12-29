@@ -801,6 +801,35 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.Context.Rbp == initialRbp && result.Context.Rsp == initialRsp + sizeof(ulong),
             "LEAVE did not restore the saved RBP and original guest stack position.");
     }),
+    ("Decode AMD64 SIB scaled-index addressing", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var data = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-data");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(data + 16, BitConverter.GetBytes(0x8877665544332211UL));
+        memory.Write(code, new byte[] { 0x48, 0xBA });
+        memory.Write(code + 2, BitConverter.GetBytes(data));
+        memory.Write(code + 10, new byte[] { 0x48, 0xB9 });
+        memory.Write(code + 12, BitConverter.GetBytes(2UL));
+        memory.Write(code + 20, new byte[]
+        {
+            0x48, 0x8B, 0x44, 0x8A, 0x08, // MOV RAX, [RDX + RCX*4 + 8]
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 4 &&
+               result.Context.Rax == 0x8877665544332211UL,
+            "SIB scaled-index address calculation returned the wrong guest value.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
