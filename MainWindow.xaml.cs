@@ -740,7 +740,7 @@ public partial class MainWindow : Window
 
             GameStatusText.Text = "Проверяем игровые файлы…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, installation.InstallationDirectory!);
+            ConfigureRuntimeGamePath(runtimeDirectory, Path.GetDirectoryName(gameExe)!);
             var launchPlan = _armyCore.CreateLaunchPlan(
                 _settings.GameDirectory,
                 _consoleProfile,
