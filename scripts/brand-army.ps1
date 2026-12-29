@@ -265,7 +265,7 @@ $mainPath = Join-Path $root 'launcher\src\main.ts'
 $main = Get-Content -LiteralPath $mainPath -Raw -Encoding UTF8
 $oldLanguageInit = "await setLanguage(state.config.language, state.boot.systemLanguage).catch(() => setLanguage('en', null))"
 $newLanguageInit = @'
-if (state.config.language -eq 'auto') {
+if (state.config.language === 'auto') {
     state.config.language = 'ru'
     void saveConfig().catch(() => {})
 }
