@@ -1,0 +1,92 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace ARMY.Engine;
+
+/// <summary>
+/// Thin managed boundary to the original ARMY Native GPU module.
+/// The native DLL is shipped beside ARMY.exe; this wrapper only runs a tiny
+/// off-screen diagnostic and never takes ownership of the game's renderer.
+/// </summary>
+public static class NativeGpuInterop
+{
+    private const string LibraryName = "ArmyNativeGpu.dll";
+    private const uint WarpAdapter = 0xFFFFFFFFu;
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_GetAbiVersion", CallingConvention = CallingConvention.Cdecl)]
+    private static extern uint GetAbiVersion();
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CreateContext", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateContext(uint adapterIndex, out IntPtr context);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_DestroyContext", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void DestroyContext(IntPtr context);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_RenderClearAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int RenderClearAndReadback(
+        IntPtr context,
+        uint width,
+        uint height,
+        float red,
+        float green,
+        float blue,
+        float alpha,
+        uint timeoutMs,
+        out uint firstPixelRgba);
+
+    /// <summary>
+    /// Uses the first high-performance DXGI hardware adapter, creates a D3D12
+    /// context, clears a tiny off-screen texture and verifies the pixel readback.
+    /// Returns a user-readable diagnostic; failure does not block the launcher.
+    /// </summary>
+    public static string RunSelfTest()
+    {
+        IntPtr context = IntPtr.Zero;
+        try
+        {
+            if (GetAbiVersion() != 1)
+                return "несовместимая версия нативного модуля";
+
+            int result = CreateContext(0, out context);
+            if (result != 0 || context == IntPtr.Zero)
+                return $"D3D12 недоступен (HRESULT 0x{unchecked((uint)result):X8})";
+
+            result = RenderClearAndReadback(context, 16, 16, 0.25f, 0.5f, 0.75f, 1.0f, 5000, out uint pixel);
+            if (result != 0)
+                return $"рендер-тест не пройден (HRESULT 0x{unchecked((uint)result):X8})";
+
+            byte red = (byte)(pixel & 0xFF);
+            byte green = (byte)((pixel >> 8) & 0xFF);
+            byte blue = (byte)((pixel >> 16) & 0xFF);
+            byte alpha = (byte)((pixel >> 24) & 0xFF);
+            if (red is < 63 or > 65 || green is < 127 or > 129 ||
+                blue is < 190 or > 193 || alpha < 254)
+                return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
+
+            return $"D3D12 готов · нативный рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+        }
+        catch (DllNotFoundException)
+        {
+            return "ArmyNativeGpu.dll не найден рядом с ARMY.exe";
+        }
+        catch (BadImageFormatException)
+        {
+            return "разрядность нативного модуля не совпадает с ARMY";
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return "в нативном модуле отсутствует необходимая функция";
+        }
+        catch (Exception ex)
+        {
+            return "ошибка нативной диагностики: " + ex.Message;
+        }
+        finally
+        {
+            if (context != IntPtr.Zero)
+            {
+                try { DestroyContext(context); } catch { }
+            }
+        }
+    }
+}
