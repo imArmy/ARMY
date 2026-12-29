@@ -16,16 +16,19 @@ public sealed record GuestPeModuleLoadResult(
 public sealed class GuestLoadedPeModule : IDisposable
 {
     private readonly GuestImportResolver _resolver;
+    private GuestModuleReferenceLease? _dependencyLease;
     private int _unloaded;
 
     internal GuestLoadedPeModule(
         string moduleName,
         GuestMappedImage image,
-        GuestImportResolver resolver)
+        GuestImportResolver resolver,
+        GuestModuleReferenceLease dependencyLease)
     {
         ModuleName = moduleName;
         Image = image;
         _resolver = resolver;
+        _dependencyLease = dependencyLease;
     }
 
     public string ModuleName { get; }
@@ -37,8 +40,15 @@ public sealed class GuestLoadedPeModule : IDisposable
         if (Interlocked.Exchange(ref _unloaded, 1) != 0)
             return false;
 
-        _resolver.UnregisterModule(ModuleName);
-        return Image.Unmap();
+        if (!_resolver.TryUnregisterModuleAnd(
+                ModuleName, () => !Image.IsMapped || Image.Unmap()))
+        {
+            Volatile.Write(ref _unloaded, 0);
+            return false;
+        }
+
+        Interlocked.Exchange(ref _dependencyLease, null)?.Dispose();
+        return true;
     }
 
     public void Dispose() => Unload();
@@ -86,6 +96,7 @@ public sealed class GuestPeModuleLoader
 
         var image = mapping.Image;
         var registrationAdded = false;
+        GuestModuleReferenceLease? dependencyLease = null;
         try
         {
             var inspection = _inspector.Inspect(peFile);
