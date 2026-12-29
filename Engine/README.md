@@ -30,6 +30,10 @@ ARMY Engine развивается отдельно от интерфейса л
 
 Парсер дополнительно помечает небольшой набор распространённых AMD PM4 opcode (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER и синхронизацию). Неизвестные opcode остаются неизвестными; каталог не декодирует payload и не утверждает совместимость с конкретной Xbox-прошивкой или поколением GPU. Для Type-2 проверяются зарезервированные биты заголовка.
 
+### План преобразования guest-команд в D3D12
+
+Введён первый нормализованный мост: валидированные команды ARMY (создание/удаление буфера, барьеры состояний, копирование, dispatch и draw) преобразуются в типизированный план операций D3D12. Состояния Common, CopySource, CopyDestination, ShaderRead, UnorderedAccess и RenderTarget сопоставляются с флагами D3D12. Это пока **план**, а не отправка этих команд в native command list; входные Xbox PM4 payload ещё не преобразуются в эту нормализованную модель.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -87,6 +91,10 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 ### PM4 opcode catalog (experimental)
 
 The parser annotates a small set of common AMD PM4 opcode IDs (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER and synchronization). Unknown opcode IDs remain unclassified; this catalog does not decode payloads or claim compatibility with a specific Xbox firmware or GPU generation. Type-2 reserved header bits are validated.
+
+### Guest-command to D3D12 translation plan
+
+A first normalized bridge is now present: validated ARMY guest commands (buffer create/destroy, resource barriers, copies, dispatch and draw) are converted into a typed D3D12 operation plan. Common, CopySource, CopyDestination, ShaderRead, UnorderedAccess and RenderTarget map to D3D12 state flags. This is currently a **plan**, not submission to a native command list; Xbox PM4 payloads are not yet decoded into this normalized model.
 
 ### Current backend boundary
 
