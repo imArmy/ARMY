@@ -159,7 +159,6 @@ Set-Content -LiteralPath $overlayThemePath -Value $overlayTheme -Encoding UTF8
 # Replace the upstream overlay glyph with the ARMY purple helmet mark.
 $widgetsPath = Join-Path $root 'crates\\larp-overlay\\src\\widgets.rs'
 $widgets = Get-Content -LiteralPath $widgetsPath -Raw -Encoding UTF8
-$logoPattern = '(?s)pub fn logo\(canvas: &mut Canvas, at: Point, size: f32\) \{.*?\r?\n\}'
 $logoReplacement = @'
 pub fn logo(canvas: &mut Canvas, at: Point, size: f32) {
     if !size.is_finite() || size <= 0.0 {
@@ -195,9 +194,10 @@ pub fn logo(canvas: &mut Canvas, at: Point, size: f32) {
     ], Rgb::hex(0xf3e7ff));
 }
 '@
-$logoRegex = [regex]::new($logoPattern)
-$updatedWidgets = $logoRegex.Replace($widgets, $logoReplacement, 1)
-if ($updatedWidgets -eq $widgets) { throw 'Could not locate the upstream overlay logo function.' }
+$logoStart = $widgets.IndexOf('pub fn logo(canvas: &mut Canvas, at: Point, size: f32) {')
+$logoEnd = $widgets.IndexOf('/// `theme` for what lies on the pills of the evening sky.', $logoStart)
+if ($logoStart -lt 0 -or $logoEnd -lt $logoStart) { throw 'Could not locate the upstream overlay logo function.' }
+$updatedWidgets = $widgets.Substring(0, $logoStart) + $logoReplacement + "`r`n" + $widgets.Substring($logoEnd)
 Set-Content -LiteralPath $widgetsPath -Value $updatedWidgets -Encoding UTF8
 
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
