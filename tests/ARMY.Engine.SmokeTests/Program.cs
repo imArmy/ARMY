@@ -2,6 +2,44 @@ using ARMY.Engine;
 
 var checks = new List<(string Name, Action Run)>
 {
+    ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110); // Import directory RVA.
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300); // OriginalFirstThunk.
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C); // Module name.
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310); // FirstThunk / IAT.
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320); // Import-by-name RVA.
+        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x328); // Ordinal 7.
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x330); // End of lookup table.
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x350); // Hint.
+        System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
+
+        var result = new GuestPeImportInspector().Inspect(bytes);
+        Assert(result.Success && result.Imports.Count == 2,
+            "The import inspector should read both entries in a valid descriptor.");
+        Assert(result.Imports[0].Module == "xboxkrnl.exe" &&
+               result.Imports[0].Name == "KeQueryPerformanceCounter" &&
+               result.Imports[0].IatRva == 0x1160,
+            "The named import or its IAT RVA was decoded incorrectly.");
+        Assert(result.Imports[1].Ordinal == 7 && result.Imports[1].IatRva == 0x1168,
+            "The ordinal import or its IAT RVA was decoded incorrectly.");
+    }),
+    ("Reject unterminated PE import descriptor tables", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(20u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        var result = new GuestPeImportInspector().Inspect(bytes);
+        Assert(!result.Success && result.Errors.Count > 0,
+            "An import directory without a terminating descriptor must fail safely.");
+    }),
+
     ("Resolve ARMY-owned guest imports without loading host DLLs", () =>
     {
         var resolver = new GuestImportResolver();
