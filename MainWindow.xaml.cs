@@ -168,13 +168,14 @@ public partial class MainWindow : Window
         {
             var iid = typeof(IDXGIFactory1).GUID;
             var hr = CreateDXGIFactory1(ref iid, out factory);
-            if (hr < 0 || factory is null) Marshal.ThrowExceptionForHR(hr);
+            if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            var activeFactory = factory ?? throw new InvalidOperationException("DXGI factory was not created.");
             for (uint index = 0; index < 32; index++)
             {
                 IDXGIAdapter1? adapter = null;
                 try
                 {
-                    hr = factory.EnumAdapters1(index, out adapter);
+                    hr = activeFactory.EnumAdapters1(index, out adapter);
                     if (hr == unchecked((int)0x887A0002)) break;
                     if (hr < 0 || adapter is null) continue;
                     hr = adapter.GetDesc1(out var desc);
