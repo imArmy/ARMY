@@ -396,11 +396,19 @@ public partial class MainWindow : Window
 
     private async Task EnsureRuntimeDependenciesAsync(string runtimeDirectory)
     {
-        var d3d12Ready = File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll"));
+        // These hashes are pinned by the upstream component manifest. The runtime
+        // installer independently checks them before placing the files.
+        const string d3d12Sha256 = "70A6D47D335B4A15180544C01A35B84474522A369DC582D85FE057313A3AEAA0";
+        const string dlssSha256 = "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E";
+        var d3d12Path = Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll");
+        var dlssPath = Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll");
+        var d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
         var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        var shadersReady = shaderDirectory is not null &&
-            Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).Any();
-        var dlssReady = File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"));
+        var shaderFiles = shaderDirectory is null
+            ? Array.Empty<string>()
+            : Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).ToArray();
+        var shadersReady = shaderFiles.Length > 0;
+        var dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
         var streamlineReady = File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"));
         var fsrReady = File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"));
         var xessReady = File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"));
@@ -416,8 +424,9 @@ public partial class MainWindow : Window
 
         ShaderStatusText.Text = "Устанавливаем проверяемые графические компоненты (DirectX 12, шейдеры и DLSS)…";
         GameStatusText.Text = "Настраиваем графические компоненты среды. Это может занять несколько минут…";
-        // Invoke the script through a parsed PowerShell command so -Components
-        // is a real string[] rather than one comma-containing -File argument.
+        // Shaders are bundled in the checksum-verified runtime archive; the
+        // upstream get-runtimes.ps1 accepts D3D12/DLSS and the optional runtimes,
+        // but does not define a separate Shaders component.
         static string QuotePowerShell(string value) => "'" + value.Replace("'", "''") + "'";
         var components = "@('D3D12','DLSS','Streamline','MFG','FSR','XeSS','SDL3')";
         var command = "& " + QuotePowerShell(script) + " -Components " + components +
@@ -448,22 +457,34 @@ public partial class MainWindow : Window
         WriteLog("Runtime dependency installer output: " + stdout + Environment.NewLine + stderr);
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Не удалось установить графические компоненты (код " + process.ExitCode + ").\n" + stderr + "\n" + stdout);
-        if (!File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll")))
-            throw new FileNotFoundException("После установки не найден D3D12Core.dll. Среда не будет запущена.");
-        var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        if (verifiedShaderDirectory is null || !Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).Any())
-            throw new InvalidOperationException("Не удалось найти каталог заменённых шейдеров (shaders\\replace или shader-replace).");
+
         var missing = new List<string>();
-        if (!File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"))) missing.Add("DLSS");
-        if (!File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"))) missing.Add("Streamline");
-        if (!File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
-        if (!File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"))) missing.Add("XeSS");
-        if (!File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"))) missing.Add("SDL3");
-        if (!File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"))) missing.Add("MFG Unlocker");
+        if (!await HasExpectedSha256Async(d3d12Path, d3d12Sha256)) missing.Add("Direct3D 12 (D3D12Core.dll: SHA-256 не совпал)");
+        if (!await HasExpectedSha256Async(dlssPath, dlssSha256)) missing.Add("DLSS (nvngx_dlss.dll: SHA-256 не совпал)");
+        var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
+        if (verifiedShaderDirectory is null ||
+            !Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).Any())
+            missing.Add("заменённые шейдеры (каталог shaders\\replace пуст или отсутствует)");
+        if (!streamlineReady && !File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"))) missing.Add("Streamline");
+        if (!fsrReady && !File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
+        if (!xessReady && !File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"))) missing.Add("XeSS");
+        if (!sdlReady && !File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"))) missing.Add("SDL3");
+        if (!mfgReady && !File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"))) missing.Add("MFG Unlocker");
         if (missing.Count > 0)
-            throw new InvalidOperationException("Установщик завершился, но не найдены файлы компонентов: " + string.Join(", ", missing));
-        File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, XeSS, SDL3");
-        SidebarRuntimeText.Text = "Графические компоненты готовы";
+            throw new InvalidOperationException("Проверка графических компонентов не пройдена: " + string.Join(", ", missing));
+        File.WriteAllText(runtimeMarker, "Verified: Direct3D 12, replacement shaders, DLSS; optional runtimes present.");
+        SidebarRuntimeText.Text = "Графические компоненты проверены";
+        ShaderStatusText.Text = $"Проверено: DirectX 12, шейдеры ({shaderFiles.Length} файлов), DLSS.";
+        WriteLog($"Graphics components verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders ({shaderFiles.Length} files).");
+    }
+
+    private static async Task<bool> HasExpectedSha256Async(string path, string expectedSha256)
+    {
+        if (!File.Exists(path)) return false;
+        await using var stream = File.OpenRead(path);
+        var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        return CryptographicOperations.FixedTimeEquals(
+            Convert.FromHexString(actual), Convert.FromHexString(expectedSha256));
     }
 
     private static string? GetShaderReplacementDirectory(string runtimeDirectory)
