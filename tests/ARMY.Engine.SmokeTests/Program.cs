@@ -2,6 +2,61 @@ using ARMY.Engine;
 
 var checks = new List<(string Name, Action Run)>
 {
+    ("Bind PE IAT slots only to registered ARMY guest services", () =>
+    {
+        const ulong imageBase = 0x0000000140000000;
+        var memory = new GuestAddressSpace();
+        var iat = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-imports", imageBase + 0x1000);
+        memory.WriteUInt64(iat, 0x1111);
+        memory.WriteUInt64(iat + 8, 0x2222);
+        memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
+
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.dll", new[]
+        {
+            new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000),
+            new GuestExport("KeQuerySystemTime", 2, 0x0000000200002000)
+        });
+        var imports = new[]
+        {
+            new GuestPeImport("xboxkrnl.dll", "KeQueryPerformanceCounter", null, 0x1000),
+            new GuestPeImport("xboxkrnl.dll", null, 2, 0x1008)
+        };
+        var result = new GuestPeImportBinder().Bind(memory, imageBase, imports, resolver);
+        Assert(result.Success && result.BoundCount == 2,
+            "Both registered guest imports should bind successfully.");
+        Assert(memory.ReadUInt64(iat) == 0x0000000200001000 &&
+               memory.ReadUInt64(iat + 8) == 0x0000000200002000,
+            "The IAT slots contain incorrect guest export addresses.");
+        Assert(!memory.IsAccessible(iat, 16, GuestMemoryAccess.Write),
+            "The original read-only protection must be restored after binding.");
+    }),
+    ("Do not partially bind an IAT when a guest service is missing", () =>
+    {
+        const ulong imageBase = 0x0000000140000000;
+        var memory = new GuestAddressSpace();
+        var iat = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-imports", imageBase + 0x1000);
+        memory.WriteUInt64(iat, 0xABCD);
+        memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.dll", new[]
+        {
+            new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000)
+        });
+        var imports = new[]
+        {
+            new GuestPeImport("xboxkrnl.dll", "KeQueryPerformanceCounter", null, 0x1000),
+            new GuestPeImport("xboxkrnl.dll", "MissingService", null, 0x1008)
+        };
+        var result = new GuestPeImportBinder().Bind(memory, imageBase, imports, resolver);
+        Assert(!result.Success && result.BoundCount == 0 && memory.ReadUInt64(iat) == 0xABCD,
+            "An unresolved import must leave every IAT slot untouched.");
+        Assert(!memory.IsAccessible(iat, 8, GuestMemoryAccess.Write),
+            "A failed bind must preserve original guest memory protection.");
+    }),
+
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
