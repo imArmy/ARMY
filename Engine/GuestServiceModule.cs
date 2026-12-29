@@ -24,6 +24,7 @@ public sealed class GuestServiceModule : IDisposable
     private readonly GuestImportResolver _resolver;
     private readonly GuestServiceDispatcher _dispatcher;
     private readonly ulong[] _entryPoints;
+    private readonly GuestServiceHandler[] _handlers;
     private int _unloaded;
 
     private GuestServiceModule(
@@ -32,7 +33,8 @@ public sealed class GuestServiceModule : IDisposable
         GuestImportResolver resolver,
         GuestServiceDispatcher dispatcher,
         ulong allocationBase,
-        ulong[] entryPoints)
+        ulong[] entryPoints,
+        GuestServiceHandler[] handlers)
     {
         ModuleName = moduleName;
         _memory = memory;
@@ -40,6 +42,7 @@ public sealed class GuestServiceModule : IDisposable
         _dispatcher = dispatcher;
         AllocationBase = allocationBase;
         _entryPoints = entryPoints;
+        _handlers = handlers;
     }
 
     public string ModuleName { get; }
@@ -119,7 +122,7 @@ public sealed class GuestServiceModule : IDisposable
 
             return new(true,
                 new GuestServiceModule(moduleName, memory, resolver, dispatcher,
-                    allocationBase, entryPoints),
+                    allocationBase, entryPoints, definitions.Select(item => item.Handler).ToArray()),
                 []);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
@@ -154,7 +157,7 @@ public sealed class GuestServiceModule : IDisposable
                 // If memory release fails, restore dispatch entries so the
                 // still-registered module does not expose dead service slots.
                 for (var index = 0; index < _entryPoints.Length; index++)
-                    _dispatcher.Register(_entryPoints[index], _ => new GuestServiceResponse(0));
+                    _dispatcher.Register(_entryPoints[index], _handlers[index]);
                 return false;
             }))
         {
