@@ -662,8 +662,11 @@ public partial class MainWindow : Window
             FirstPersonFovText.Text = ((int)Math.Round(FirstPersonFovSlider.Value)).ToString() + "°";
     }
 
-    private void FirstPersonFovSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) =>
-        UpdateFirstPersonFovLabel();
+    private void FirstPersonFovSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (FirstPersonFovText is not null)
+            FirstPersonFovText.Text = ((int)Math.Round(e.NewValue)).ToString() + "°";
+    }
 
     private void ConfigureRuntimeCameraSettings()
     {
