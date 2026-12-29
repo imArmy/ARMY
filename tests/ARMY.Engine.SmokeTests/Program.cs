@@ -917,6 +917,36 @@ var checks = new List<(string Name, Action Run)>
                shaderRead == D3D12ResourceState.ShaderRead,
             "Guest shader-read state must map to the combined D3D12 shader-resource state.");
     }),
+    ("Validate guest GPU upload payloads before native allocation", () =>
+    {
+        var plan = new D3D12GuestCommandTranslator().Translate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 21, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 21,
+                Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 21)
+        });
+        Assert(plan.IsValid, "The upload validation fixture should translate.");
+
+        var valid = D3D12GuestCommandExecutor.ValidateInitialData(plan,
+            new Dictionary<uint, byte[]> { [21] = new byte[256] });
+        Assert(valid.Count == 0,
+            "Initial data for a resource that is later destroyed must still be accepted.");
+
+        var oversized = D3D12GuestCommandExecutor.ValidateInitialData(plan,
+            new Dictionary<uint, byte[]> { [21] = new byte[257] });
+        Assert(oversized.Count == 1 && oversized[0].Contains("exceeding"),
+            "Upload payloads larger than the created buffer must be rejected.");
+
+        var unknown = D3D12GuestCommandExecutor.ValidateInitialData(plan,
+            new Dictionary<uint, byte[]> { [99] = new byte[8] });
+        Assert(unknown.Count == 1 && unknown[0].Contains("never created"),
+            "Upload data for a handle absent from the plan must be rejected.");
+
+        var empty = D3D12GuestCommandExecutor.ValidateInitialData(plan, null);
+        Assert(empty.Count == 0,
+            "Omitting optional initial data must remain valid.");
+    }),
     ("Reject invalid guest GPU states before D3D12 translation", () =>
     {
         var commands = new[]
