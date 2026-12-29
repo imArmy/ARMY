@@ -679,6 +679,41 @@ var checks = new List<(string Name, Action Run)>
             "The pipeline must release its image and guest thread stack without freeing pre-existing memory.");
         Assert(memory.Free(existing), "The pre-existing guest allocation should remain valid after pipeline cleanup.");
     }),
+    ("Execute AMD64 register moves and stack prologue/epilogue", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0x89, 0xD8, // MOV RAX, RBX
+            0x55,             // PUSH RBP
+            0x48, 0x89, 0xE5, // MOV RBP, RSP
+            0x5D,             // POP RBP
+            0xC3              // RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - sizeof(ulong);
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        var initial = new GuestCpuContext
+        {
+            Rip = code,
+            Rsp = initialRsp,
+            Rbp = 0xAABBCCDD,
+            Rbx = 0x12345678
+        };
+
+        var result = new GuestCpuInterpreter().Run(memory, initial, 5);
+        Assert(result.Success && result.InstructionsExecuted == 5,
+            "The supported register and stack sequence should return successfully.");
+        Assert(result.Context.Rax == 0x12345678 && result.Context.Rbp == 0xAABBCCDD,
+            "Register-to-register MOV or PUSH/POP did not preserve the expected values.");
+        Assert(result.Context.Rsp == initialRsp + sizeof(ulong) &&
+               result.Context.Rip == GuestThreadContext.ReturnSentinel,
+            "The stack prologue/epilogue or RET produced an incorrect guest stack pointer.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
