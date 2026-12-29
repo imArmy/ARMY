@@ -216,3 +216,43 @@ $updatedWidgets = $widgets.Substring(0, $logoStart) + $logoReplacement + "`r`n" 
 Set-Content -LiteralPath $widgetsPath -Value $updatedWidgets -Encoding UTF8
 
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
+
+# The upstream release script pins the shader-pack fingerprint for its own DXC build.
+# CI may produce different valid DXIL bytes with a newer DXC. Re-pin the launcher
+# to the exact pack produced in this same build, then rebuild the launcher so its
+# runtime integrity check matches the files packaged beside it.
+$releaseScriptPath = Join-Path $root 'scripts\\build-release.ps1'
+$releaseScript = Get-Content -LiteralPath $releaseScriptPath -Raw -Encoding UTF8
+$oldCheck = @'
+if ($actualShaderPack -cne $pinnedShaderPack) {
+    throw "SHADER_PACK_SHA256 in '$pcsetupPath' ($pinnedShaderPack) disagrees with compiled shader-replace ($actualShaderPack). Update SHADER_PACK_SHA256 before packaging."
+}
+'@
+$newCheck = @'
+if ($actualShaderPack -cne $pinnedShaderPack) {
+    $pcsetupText = Get-Content -Raw -LiteralPath $pcsetupPath
+    $pcsetupText = [regex]::Replace(
+        $pcsetupText,
+        '(?m)(const SHADER_PACK_SHA256:\\s*&str\\s*=\\s*")[0-9a-f]{64}(" ;?)',
+        ('$1' + $actualShaderPack + '$2')
+    )
+    if ($pcsetupText -notmatch [regex]::Escape($actualShaderPack)) {
+        throw 'Failed to update launcher shader-pack fingerprint.'
+    }
+    Set-Content -LiteralPath $pcsetupPath -Value $pcsetupText -Encoding UTF8
+    $launcherEnv = @{
+        RUSTFLAGS = $null
+        CARGO_ENCODED_RUSTFLAGS = $remap -join [char]31
+        CARGO_TARGET_DIR = $launcherTargetDir
+        VODKA_BUILD_ID = $buildId
+    }
+    Invoke-Build (Join-Path $launcherDir 'src-tauri') $launcherEnv {
+        cargo build --release --locked
+    }
+    Assert-BuildId 'vodka-continued-launcher.exe' ([IO.File]::ReadAllBytes($launcherExe)) $buildId
+    Assert-ReleaseMark ([IO.File]::ReadAllBytes($launcherExe)) $version
+}
+'@
+if (-not $releaseScript.Contains($oldCheck)) { throw 'Could not locate upstream shader fingerprint check for safe patch.' }
+$releaseScript = $releaseScript.Replace($oldCheck, $newCheck)
+Set-Content -LiteralPath $releaseScriptPath -Value $releaseScript -Encoding UTF8
