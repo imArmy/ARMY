@@ -18,7 +18,7 @@ All trademarks, logos, names, artwork, characters, audio, software, and other pr
 
 ARMY does not include, host, or distribute GTA VI game files or proprietary Rockstar assets. ARMY does not provide a game license, bypass DRM, defeat access controls, or circumvent technical protections. Users must obtain the supported game files legally and comply with applicable terms and laws.
 
-The runtime integration is intended for supported Xbox Series game files. It does not turn an unsupported game build into a supported one and does not imply an official Rockstar PC release.
+The ARMY Native engine is an experimental effort to inspect and eventually support legally obtained Xbox Series game packages. The current build performs limited metadata inspection only; it does not launch GTA VI or turn an unsupported game build into a supported one, and it does not imply an official Rockstar PC release.
 
 ## Historical third-party runtime notice
 
