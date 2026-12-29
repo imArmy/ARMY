@@ -2,7 +2,7 @@ name: Build ARMY for Windows # Builds ARMY launcher and Engine foundation
 
 on:
   push:
-    branches: [ main, 'engine/**', 'development/**', 'fix/**' ]
+    branches: [ main, 'engine/**', 'development/**', 'fix/**', 'integration/**' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
+        with:
+          submodules: recursive
       - name: Install .NET 8
         uses: actions/setup-dotnet@v6
         with:
@@ -52,5 +54,52 @@ jobs:
         with:
           name: ARMY-Windows-x64
           path: distribution/
+          if-no-files-found: error
+          retention-days: 14
+
+  army-runtime:
+    name: Build ARMY launcher and game runtime
+    runs-on: windows-latest
+    steps:
+      - name: Checkout ARMY with pinned runtime source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Apply ARMY branding
+        shell: pwsh
+        run: ./scripts/brand-army.ps1
+      - name: Install Rust toolchain
+        shell: pwsh
+        run: rustup show
+      - name: Build game runtime
+        working-directory: vendor/vodka-continued
+        shell: pwsh
+        run: cargo build --release --locked -p larp --target x86_64-pc-windows-msvc
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: vendor/vodka-continued/launcher/pnpm-lock.yaml
+      - name: Install launcher dependencies
+        working-directory: vendor/vodka-continued/launcher
+        run: pnpm install --frozen-lockfile
+      - name: Build ARMY launcher
+        working-directory: vendor/vodka-continued/launcher
+        run: pnpm tauri build --no-bundle
+      - name: Upload ARMY launcher and runtime binaries
+        uses: actions/upload-artifact@v6
+        with:
+          name: ARMY-Integrated-Windows-x64
+          path: |
+            vendor/vodka-continued/target/x86_64-pc-windows-msvc/release/vodka.exe
+            vendor/vodka-continued/launcher/src-tauri/target/release/*.exe
+            vendor/vodka-continued/launcher/dist/
+            vendor/vodka-continued/LICENSE
+            vendor/vodka-continued/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
           retention-days: 14
