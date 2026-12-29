@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
     private string _consoleProfile = "series-s";
+    private string _shaderPrepareMode = "balanced";
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
     private const string RuntimeVersion = "1.1.3";
     private const string RuntimeZipUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/vodka-continued-win64.zip";
@@ -54,6 +55,9 @@ public partial class MainWindow : Window
             var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
             _consoleProfile = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
                 ? "series-s" : "series-x";
+            _shaderPrepareMode = (snapshot.RamGb > 0 && snapshot.RamGb < 16) || (snapshot.VramGb > 0 && snapshot.VramGb < 8)
+                ? "fast"
+                : snapshot.RamGb >= 32 && snapshot.VramGb >= 12 ? "full" : "balanced";
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
             SystemRamText.Text = snapshot.Ram;
@@ -603,7 +607,7 @@ public partial class MainWindow : Window
             var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
             if (!File.Exists(cli)) throw new FileNotFoundException("Компонент подготовки шейдеров не найден.", cli);
 
-            ShaderStatusText.Text = "Подготавливаем полный набор шейдеров. Это может занять время…";
+            ShaderStatusText.Text = "Подготавливаем шейдеры в режиме " + _shaderPrepareMode.ToUpperInvariant() + ". Это может занять время…";
             StatusText.Text = "Идёт предварительная подготовка шейдеров…";
             var startInfo = new ProcessStartInfo(cli)
             {
@@ -619,7 +623,7 @@ public partial class MainWindow : Window
             startInfo.ArgumentList.Add("--console");
             startInfo.ArgumentList.Add(_consoleProfile);
             startInfo.ArgumentList.Add("--prepare-mode");
-            startInfo.ArgumentList.Add("full");
+            startInfo.ArgumentList.Add(_shaderPrepareMode);
 
             using var process = new Process { StartInfo = startInfo };
             if (!process.Start()) throw new InvalidOperationException("Не удалось запустить подготовку шейдеров.");
@@ -631,9 +635,9 @@ public partial class MainWindow : Window
             if (process.ExitCode != 0)
                 throw new InvalidOperationException("Подготовка шейдеров завершилась с кодом " + process.ExitCode + ".\n" + stderr + "\n" + stdout);
 
-            ShaderStatusText.Text = "Предварительная подготовка завершена. При первом запуске и во время игры среда дополнительно соберёт шейдеры, которые потребуются динамически.";
+            ShaderStatusText.Text = "Предварительная подготовка завершена (" + _shaderPrepareMode.ToUpperInvariant() + "). При первом запуске и во время игры среда дополнительно соберёт шейдеры, которые потребуются динамически.";
             StatusText.Text = "Шейдеры предварительно подготовлены.";
-            WriteLog("Shader preparation completed successfully. " + stdout);
+            WriteLog("Shader preparation completed successfully (" + _shaderPrepareMode + "). " + stdout);
             MessageBox.Show("Предварительная подготовка шейдеров завершена. Оставшиеся шейдеры будут собираться по мере необходимости во время игры.",
                 "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
         }
