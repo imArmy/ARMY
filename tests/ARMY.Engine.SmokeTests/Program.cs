@@ -1273,6 +1273,21 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rsp == initialRsp + sizeof(ulong),
             "Indirect CALL [RAX] did not load a guest target and restore the nested return stack.");
     }),
+    ("Run mapped AMD64 PE through the disposable execution pipeline", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var resolver = new GuestImportResolver();
+        var result = new GuestPeExecutionPipeline().Execute(
+            CreatePe32PlusFixture(), memory, resolver, maximumInstructions: 8);
+
+        Assert(result.Success && result.Execution is not null &&
+               result.Execution.InstructionsExecuted == 3,
+            "The synthetic AMD64 PE should execute NOP/NOP/RET through the integrated pipeline.");
+        Assert(result.CleanupSucceeded && memory.AllocatedBytes == 0,
+            "The execution pipeline must release the mapped image and guest thread stack.");
+        Assert(result.Errors.Count == 0,
+            "The minimal no-import guest image should complete without setup errors.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
