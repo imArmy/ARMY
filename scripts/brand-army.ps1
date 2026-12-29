@@ -472,7 +472,7 @@ foreach ($name in $nativePrograms) {
 '@
 if (-not $releaseBuild.Contains($renameAnchor)) { throw 'Could not locate native packaging validation block.' }
 $releaseBuild = $releaseBuild.Replace($renameAnchor, $renameBlock)
-if (-not $releaseBuild.Contains('$nativePrograms = @(''ARMY-NATIVE-FPS.exe'',)) { throw 'Could not update native package file list.' }
+if (-not $releaseBuild.Contains("`$nativePrograms = @('ARMY-NATIVE-FPS.exe',")) { throw 'Could not update native package file list.' }
 Set-Content -LiteralPath $releaseBuildPath -Value $releaseBuild -Encoding UTF8
 
 # Keep the package instructions consistent with the new visible executable name.
