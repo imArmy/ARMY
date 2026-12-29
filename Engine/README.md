@@ -22,6 +22,11 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
 - The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
 
+### PE export inspection and guest module linking (experimental)
+
+- **Implemented:** a bounded AMD64 PE32+ export inspector reads named and ordinal exports without loading host DLLs. A mapped-image registrar exposes only guest addresses inside the mapped image; ordinal-only exports are supported and forwarded exports are identified but not followed. Smoke tests cover named/ordinal lookup, mapped-address registration and malformed ordinal rejection.
+- **Not implemented:** forwarded-export resolution, API-set contracts, delay-load imports, module initialization order, TLS callbacks or complete Windows/Xbox loader semantics.
+
 ### AMD64 guest CPU execution (experimental foundation)
 
 - **Integrated pipeline:** `GuestPeExecutionPipeline` connects PE mapping, import inspection/binding, Windows x64 thread setup and bounded CPU execution, then releases the mapped image and guest stack while preserving pre-existing guest allocations. The smoke test uses a synthetic PE fixture only.
