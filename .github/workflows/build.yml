@@ -22,10 +22,20 @@ jobs:
         run: dotnet restore ARMY.csproj
       - name: Publish self-contained Windows x64
         run: dotnet publish ARMY.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
-      - name: Upload ARMY executable
+      - name: Prepare portable distribution
+        shell: pwsh
+        run: |
+          $publish = "bin/Release/net8.0-windows/win-x64/publish"
+          $dist = "distribution"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          Copy-Item "$publish/ARMY.exe" "$dist/ARMY.exe"
+          Copy-Item "README_RU.txt" "$dist/README_RU.txt"
+          Copy-Item "README_EN.txt" "$dist/README_EN.txt"
+          Copy-Item "LICENSES.txt" "$dist/LICENSES.txt"
+      - name: Upload ARMY portable package
         uses: actions/upload-artifact@v6
         with:
           name: ARMY-Windows-x64
-          path: bin/Release/net8.0-windows/win-x64/publish/ARMY.exe
+          path: distribution/
           if-no-files-found: error
           retention-days: 14
