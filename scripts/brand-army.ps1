@@ -233,7 +233,7 @@ if ($actualShaderPack -cne $pinnedShaderPack) {
     $pcsetupText = Get-Content -Raw -LiteralPath $pcsetupPath
     $pcsetupText = [regex]::Replace(
         $pcsetupText,
-        '(?m)(const SHADER_PACK_SHA256:\\s*&str\\s*=\\s*")[0-9a-f]{64}(" ;?)',
+        '(?m)(const SHADER_PACK_SHA256:\\s*&str\\s*=\\s*")[0-9a-f]{64}(";),
         ('$1' + $actualShaderPack + '$2')
     )
     if ($pcsetupText -notmatch [regex]::Escape($actualShaderPack)) {
