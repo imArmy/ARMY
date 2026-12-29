@@ -14,6 +14,7 @@ $config.identifier = 'com.imarmy.army'
 foreach ($window in $config.app.windows) { $window.title = 'ARMY' }
 $config.bundle.publisher = 'ARMY'
 $config.bundle.copyright = 'ARMY community build; includes Vodka Continued contributors code under GPL-3.0-or-later'
+$config.app.windows[0].backgroundColor = '#090611'
 $config | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $configPath -Encoding UTF8
 
 $shellPath = Join-Path $root 'launcher\src\shell.ts'
@@ -52,5 +53,36 @@ $icon = @'
 </svg>
 '@
 Set-Content -LiteralPath $iconPath -Value $icon -Encoding UTF8
+
+
+# Apply the permanent ARMY black/violet palette to the default theme.
+$oldColors = @('#2a0f45','#34154f','#431c5e','#522570','#57306f','#8a5aa6','#fff4e8','#d9b6dd','#b08cbd','#ffb64d','#6ee7b0','#ffdf7a','#ff9aa8')
+$newColors = @('#090611','#120b20','#1b1030','#281743','#392653','#69439a','#f5edff','#cbb8e8','#9880b7','#a56aff','#65e6b1','#ffc66d','#ff718d')
+foreach ($relative in @('launcher\\src\\theme.css','launcher\\src\\palette.ts')) {
+    $path = Join-Path $root $relative
+    $content = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+    for ($i = 0; $i -lt $oldColors.Count; $i++) {
+        $content = $content.Replace($oldColors[$i], $newColors[$i])
+    }
+    if ($relative.EndsWith('palette.ts')) {
+        $content = $content.Replace("name: 'Sunset'", "name: 'ARMY Violet'").Replace("tagline: 'Evening sky, amber to violet'", "tagline: 'Black violet, electric purple'")
+    }
+    Set-Content -LiteralPath $path -Value $content -Encoding UTF8
+}
+
+# Brand all displayed English fallback strings as well as translated strings.
+$i18nPath = Join-Path $root 'launcher\\src\\i18n.ts'
+$i18n = Get-Content -LiteralPath $i18nPath -Raw -Encoding UTF8
+$i18n = $i18n.Replace(
+    "const text = Object.hasOwn(messages, source) ? messages[source] : source",
+    "const text = (Object.hasOwn(messages, source) ? messages[source] : source).replaceAll('Vodka Continued', 'ARMY').replaceAll('VODKA', 'ARMY')"
+)
+Set-Content -LiteralPath $i18nPath -Value $i18n -Encoding UTF8
+
+# Regenerate the actual Windows window/application icon from the ARMY helmet SVG.
+$magick = Get-Command magick -CommandType Application -ErrorAction SilentlyContinue
+if (-not $magick) { throw 'ImageMagick (magick.exe) is required to generate the ARMY Windows icon.' }
+& $magick.Source (Join-Path $root 'launcher\\public\\brand\\icon.svg') -background none -define icon:auto-resize=256,128,64,48,32,16 (Join-Path $root 'launcher\\src-tauri\\icons\\icon.ico')
+if ($LASTEXITCODE -ne 0) { throw 'Failed to generate the ARMY Windows icon.' }
 
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
