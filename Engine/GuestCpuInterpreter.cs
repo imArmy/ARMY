@@ -24,11 +24,11 @@ public sealed record GuestCpuRunResult(
 }
 
 /// <summary>
-/// Deliberately small AMD64 interpreter foundation. It executes NOP, REX.W
-/// MOV reg,imm64, register-only MOV r64,r64, PUSH/POP r64, and RET. Memory
-/// operands and all other unsupported opcodes fail closed. This is not a
-/// complete x64 CPU and does not implement arithmetic/flags, SIMD, exceptions,
-/// interrupts, or guest operating-system services.
+/// Deliberately small AMD64 interpreter foundation. It executes NOP, selected
+/// REX.W register/immediate MOV, register-only ADD/SUB/XOR/CMP/TEST, PUSH/POP,
+/// short and near JZ/JNZ/JMP, relative CALL, and RET/RET imm16. Memory operands
+/// and all other unsupported opcodes fail closed. This is not a complete x64
+/// CPU and does not implement SIMD, exceptions, interrupts, or OS services.
 /// </summary>
 public sealed class GuestCpuInterpreter
 {
