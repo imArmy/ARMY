@@ -947,6 +947,37 @@ var checks = new List<(string Name, Action Run)>
         Assert(empty.Count == 0,
             "Omitting optional initial data must remain valid.");
     }),
+    ("Revalidate public D3D12 plans before native execution", () =>
+    {
+        var valid = new D3D12GuestCommandTranslator().Translate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 31, Size: 128),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 31,
+                Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 31)
+        });
+        Assert(D3D12GuestCommandExecutor.ValidatePlan(valid).Count == 0,
+            "A valid translated plan should pass the native-boundary validation.");
+
+        var forged = new D3D12TranslationResult(true, new[]
+        {
+            new D3D12PlannedCommand(D3D12PlannedCommandKind.CreateBuffer, Resource: 32, Size: 128),
+            new D3D12PlannedCommand(D3D12PlannedCommandKind.CopyBuffer,
+                Resource: 32, OtherResource: 999, Size: 16)
+        }, Array.Empty<string>());
+        var errors = D3D12GuestCommandExecutor.ValidatePlan(forged);
+        Assert(errors.Count > 0 && errors[0].Contains("copy destination"),
+            "A caller-forged plan with a missing copy destination must be rejected.");
+
+        var invalidState = new D3D12TranslationResult(true, new[]
+        {
+            new D3D12PlannedCommand(D3D12PlannedCommandKind.CreateBuffer, Resource: 33, Size: 128),
+            new D3D12PlannedCommand(D3D12PlannedCommandKind.ResourceBarrier,
+                Resource: 33, Before: D3D12ResourceState.Common, After: (D3D12ResourceState)0x2000)
+        }, Array.Empty<string>());
+        Assert(D3D12GuestCommandExecutor.ValidatePlan(invalidState).Count > 0,
+            "Unsupported native resource states must be rejected before reaching D3D12.");
+    }),
     ("Reject invalid guest GPU states before D3D12 translation", () =>
     {
         var commands = new[]
