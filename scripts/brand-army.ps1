@@ -119,6 +119,13 @@ $platform = $platform.Replace('pub(crate) const UPDATES: bool = cfg!(windows);',
 $platform = $platform.Replace('archive: "vodka-continued-win64.zip"', 'archive: "ARMY-Windows-x64.zip"')
 Set-Content -LiteralPath $platformPath -Value $platform -Encoding UTF8
 
+
+$configRsPath = Join-Path $root 'launcher\\src-tauri\\src\\config.rs'
+$configRs = Get-Content -LiteralPath $configRsPath -Raw -Encoding UTF8
+$configRs = $configRs.Replace('outside the VODKA source tree', 'outside the ARMY source tree')
+$configRs = $configRs.Replace('Check the VODKA core in Settings', 'Check the ARMY runtime in Settings')
+Set-Content -LiteralPath $configRsPath -Value $configRs -Encoding UTF8
+
 $mainRsPath = Join-Path $root 'launcher\src-tauri\src\\main.rs'
 $mainRs = Get-Content -LiteralPath $mainRsPath -Raw -Encoding UTF8
 $mainRs = $mainRs.Replace('("project", "https://git.gtahub.st/ClemEsBot1/vodka-continued")', '("project", "https://github.com/imArmy/ARMY")')
