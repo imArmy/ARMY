@@ -23,7 +23,7 @@ var checks = new List<(string Name, Action Run)>
             GuestMemoryAccess.Read | GuestMemoryAccess.Write, "mapped-image-data", imageBase + 0x1000);
         memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
         var resolver = new GuestImportResolver();
-        resolver.RegisterModule("xboxkrnl.dll", new[]
+        resolver.RegisterModule("xboxkrnl.exe", new[]
         {
             new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000),
             new GuestExport("OrdinalSeven", 7, 0x0000000200007000)
