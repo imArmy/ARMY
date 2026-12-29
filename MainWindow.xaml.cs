@@ -444,8 +444,8 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Не удалось установить графические компоненты (код " + process.ExitCode + ").\n" + stderr + "\n" + stdout);
         if (!File.Exists(Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll")))
             throw new FileNotFoundException("После установки не найден D3D12Core.dll. Среда не будет запущена.");
-        var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        if (shaderDirectory is null || !Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).Any())
+        var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
+        if (verifiedShaderDirectory is null || !Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).Any())
             throw new InvalidOperationException("Не удалось найти каталог заменённых шейдеров (shaders\\replace или shader-replace).");
         File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, SDL3");
         SidebarRuntimeText.Text = "Графические компоненты готовы";
@@ -497,7 +497,7 @@ public partial class MainWindow : Window
         return null;
     }
 
-    private static void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
+    private void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
     {
         var dataDirectory = Path.Combine(runtimeDirectory, "data");
         var cacheDirectory = Path.Combine(runtimeDirectory, "cache");
