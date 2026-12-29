@@ -7,6 +7,22 @@ public sealed record GuestCpuStepResult(
     int BytesExecuted,
     string? Error);
 
+public enum GuestCpuRunStopReason
+{
+    Returned,
+    InstructionLimitReached,
+    Faulted
+}
+
+public sealed record GuestCpuRunResult(
+    GuestCpuRunStopReason StopReason,
+    GuestCpuContext Context,
+    int InstructionsExecuted,
+    string? Error)
+{
+    public bool Success => StopReason == GuestCpuRunStopReason.Returned;
+}
+
 /// <summary>
 /// Deliberately small AMD64 interpreter foundation. It executes only NOP,
 /// REX.W MOV reg,imm64, and RET; every other opcode fails closed.
@@ -15,6 +31,37 @@ public sealed record GuestCpuStepResult(
 /// </summary>
 public sealed class GuestCpuInterpreter
 {
+    public const int MaximumRunInstructions = 1_000_000;
+
+    /// <summary>
+    /// Runs the currently supported instruction subset with a strict instruction
+    /// budget. It stops on the guest thread return sentinel, the budget, or the
+    /// first unsupported/faulting instruction; it never falls through into host code.
+    /// </summary>
+    public GuestCpuRunResult Run(GuestAddressSpace memory, GuestCpuContext initialContext, int maximumInstructions)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        ArgumentNullException.ThrowIfNull(initialContext);
+        if (maximumInstructions < 1 || maximumInstructions > MaximumRunInstructions)
+            throw new ArgumentOutOfRangeException(nameof(maximumInstructions),
+                $"The instruction budget must be between 1 and {MaximumRunInstructions}.");
+
+        var context = initialContext;
+        for (var executed = 0; executed < maximumInstructions; executed++)
+        {
+            var step = Step(memory, context);
+            if (!step.Success)
+                return new(GuestCpuRunStopReason.Faulted, context, executed, step.Error);
+
+            context = step.Context;
+            if (step.Returned)
+                return new(GuestCpuRunStopReason.Returned, context, executed + 1, null);
+        }
+
+        return new(GuestCpuRunStopReason.InstructionLimitReached, context,
+            maximumInstructions, "The guest instruction budget was exhausted.");
+    }
+
     public GuestCpuStepResult Step(GuestAddressSpace memory, GuestCpuContext context)
     {
         ArgumentNullException.ThrowIfNull(memory);
