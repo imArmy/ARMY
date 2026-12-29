@@ -697,7 +697,7 @@ public partial class MainWindow : Window
         _settings.ActiveSaveProfile = selected;
         Directory.CreateDirectory(GetActiveProfileSavesDirectory());
         SaveSettings();
-        SaveProfileStatusText.Text = "Активен профиль «" + selected + "». Он будет подключён при следующем запуске игры.";
+        SaveProfileStatusText.Text = "Профиль «" + selected + "» выбран и хранится в ARMY. Автоподключение к игре появится после реализации нативного запуска.";
         WriteLog("Active save profile selected: " + selected);
     }
 
