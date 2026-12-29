@@ -207,13 +207,19 @@ var checks = new List<(string Name, Action Run)>
                     new GuestImportRequest("armygame.dll", null, 2), out var byOrdinal) &&
                    byOrdinal == image.ImageBase + 0x1110,
                 "The ordinal-only lookup did not resolve to its mapped guest address.");
+            Assert(image.Unmap(), "The guest PE should unmap after export registration.");
+            var staleRegistration = new GuestPeExportRegistrar().Register(
+                resolver, "stale.dll", image, inspected);
+            Assert(!staleRegistration.Success,
+                "An unmapped image must not register stale guest function addresses.");
             Assert(resolver.UnregisterModule("armygame.dll") &&
                    !resolver.TryResolve(new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out _),
                 "Unloading a guest module must remove its exported addresses from the resolver.");
         }
         finally
         {
-            Assert(image.Unmap(), "The mapped guest PE should unmap cleanly.");
+            if (image.IsMapped)
+                Assert(image.Unmap(), "The mapped guest PE should unmap cleanly.");
         }
     }),
     ("Reject malformed forwarded PE exports", () =>
