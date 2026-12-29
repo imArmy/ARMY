@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     private const string RuntimeChecksumsUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/SHA256SUMS.txt";
     private string RuntimeRoot => Path.Combine(_dataDirectory, "Runtime", "VodkaContinued-" + RuntimeVersion);
     private static readonly HttpClient RuntimeHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
+    private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
+    private string? _launchedGameProcessName;
+    private bool _gameWasDetected;
 
     public MainWindow() { InitializeComponent(); LoadSettings(); }
 
@@ -715,7 +718,13 @@ public partial class MainWindow : Window
                 startInfo.ArgumentList.Add(_settings.CardBudgetMb.ToString());
             }
             Process.Start(startInfo);
-            GameStatusText.Text = "Команда запуска передана игровой среде. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
+            _launchedGameProcessName = Path.GetFileNameWithoutExtension(gameExe);
+            _gameWasDetected = false;
+            ExitGameButton.IsEnabled = false;
+            GameSessionStatusText.Text = "Ожидаем запуск игрового процесса…";
+            StartGameWatch();
+            WindowState = WindowState.Minimized;
+            GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
             ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
             WriteLog("Game launch requested through runtime CLI: " + gameExe + " --console " + _consoleProfile);
         }
@@ -725,6 +734,67 @@ public partial class MainWindow : Window
             MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
             WriteLog("Runtime launch failed: " + ex);
         }
+    }
+
+
+    private void StartGameWatch()
+    {
+        _gameWatchTimer?.Stop();
+        _gameWatchTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(2)
+        };
+        _gameWatchTimer.Tick += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
+            var processes = Process.GetProcessesByName(_launchedGameProcessName);
+            if (processes.Length > 0)
+            {
+                _gameWasDetected = true;
+                ExitGameButton.IsEnabled = true;
+                GameSessionStatusText.Text = "Игра запущена · " + _launchedGameProcessName;
+                foreach (var process in processes) process.Dispose();
+                return;
+            }
+            if (_gameWasDetected)
+            {
+                _gameWatchTimer?.Stop();
+                _launchedGameProcessName = null;
+                ExitGameButton.IsEnabled = false;
+                GameSessionStatusText.Text = "Игровая сессия завершена.";
+                GameStatusText.Text = "Игра закрыта. ARMY готов к следующему запуску.";
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            }
+            else
+            {
+                GameSessionStatusText.Text = "Ожидаем появления процесса игры…";
+            }
+        };
+        _gameWatchTimer.Start();
+    }
+
+    private void ExitGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
+        var answer = MessageBox.Show("Завершить игровой процесс? Несохранённый прогресс может быть потерян.",
+            "ARMY · Завершение игры", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        var stopped = 0;
+        foreach (var process in Process.GetProcessesByName(_launchedGameProcessName))
+        {
+            try { process.Kill(true); stopped++; }
+            catch (Exception ex) { WriteLog("Could not stop game process " + process.Id + ": " + ex.Message); }
+            finally { process.Dispose(); }
+        }
+        GameSessionStatusText.Text = stopped > 0 ? "Команда завершения отправлена игре." : "Игровой процесс уже завершён.";
+    }
+
+    private void RestoreLauncher_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Normal;
+        Show();
+        Activate();
     }
 
     private async void PrepareShaders_Click(object sender, RoutedEventArgs e)
