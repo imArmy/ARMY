@@ -33,7 +33,7 @@ Choose the folder containing the supported Xbox Series game files. ARMY searches
 - **Runtime setup:** when required, ARMY downloads the separate runtime from its official upstream release, verifies the published SHA-256 checksum, and installs it into ARMY's local data folder.
 - **Shader preparation:** ARMY controls the workflow and selected profile; the actual offline shader-preparation operation is performed by the compatibility backend. Shaders not covered by pre-preparation may be compiled by that backend during gameplay.
 - **System analysis:** detect processor, graphics adapter, dedicated video memory through DXGI, installed RAM and display resolution.
-- **Save workspace:** create a local ARMY save folder automatically, move it when needed, import files and back up same-name files before replacement.
+- **Save profiles:** create isolated profiles, select the active profile for the next launch, import a save file or a complete `data` / `7952987A` / `saves` folder, and create timestamped backups before replacing existing data. ARMY passes the selected profile's data root through the runtime's documented `LARP_DATA_DIR` override.
 - **Local diagnostics:** write troubleshooting details to a local log.
 
 ## Compatibility and requirements
@@ -65,7 +65,7 @@ ARMY chooses the runtime's documented shader mode from detected memory headroom:
 
 ## Local data
 
-ARMY stores its own configuration, runtime download, logs, and save workspace under:
+ARMY stores its own configuration, runtime download, logs, and isolated save profiles under:
 
 `%LOCALAPPDATA%\ARMY\`
 
