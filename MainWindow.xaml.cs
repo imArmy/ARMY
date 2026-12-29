@@ -772,6 +772,22 @@ public partial class MainWindow : Window
                 // Every Process handle is disposed above, including processes that exit during enumeration.
             }
 
+            foreach (var processId in _trackedGameProcessIds.ToArray())
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(processId);
+                    if (process.HasExited) _trackedGameProcessIds.Remove(processId);
+                }
+                catch (ArgumentException) { _trackedGameProcessIds.Remove(processId); }
+                catch (InvalidOperationException) { _trackedGameProcessIds.Remove(processId); }
+                catch (Exception ex)
+                {
+                    WriteLog("Could not inspect tracked game process " + processId + ": " + ex.Message);
+                    _trackedGameProcessIds.Remove(processId);
+                }
+            }
+
             if (_trackedGameProcessIds.Count > 0)
             {
                 _gameWasDetected = true;
@@ -1034,15 +1050,17 @@ public partial class MainWindow : Window
 
     private static bool IsProcessRunning(string processName)
     {
+        var running = false;
         foreach (var process in Process.GetProcessesByName(processName))
         {
             using (process)
             {
-                try { if (!process.HasExited) return true; }
+                try { running |= !process.HasExited; }
                 catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
             }
         }
-        return false;
+        return running;
     }
 
     private bool IsGameRunning()
