@@ -525,7 +525,7 @@ public partial class MainWindow : Window
         {
             var folder = await EnsureRuntimeInstalledAsync();
             GameStatusText.Text = "Игровая среда " + RuntimeVersion + " установлена и готова.";
-            ShaderStatusText.Text = "Среда установлена. Теперь можно подготовить шейдеры или открыть её лаунчер.";
+            ShaderStatusText.Text = "Среда установлена. Можно подготовить шейдеры или запускать игру прямо из ARMY.";
             StatusText.Text = "Игровая среда проверена по SHA-256.";
             WriteLog("Runtime install/check completed: " + folder);
         }
