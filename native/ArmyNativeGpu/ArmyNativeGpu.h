@@ -63,3 +63,14 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_RunComputeShaderAndReadback(
     uint32_t elementCount,
     uint32_t timeoutMs,
     uint64_t* checksum);
+
+// Draws an indexed-by-SV_VertexID triangle with native vertex/pixel shaders into
+// an off-screen RGBA8 target. Returns the center pixel and top-left clear pixel
+// as 0xAABBGGRR after GPU readback.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_RenderTriangleAndReadback(
+    ArmyNativeContext* context,
+    uint32_t width,
+    uint32_t height,
+    uint32_t timeoutMs,
+    uint32_t* centerPixelRgba,
+    uint32_t* cornerPixelRgba);

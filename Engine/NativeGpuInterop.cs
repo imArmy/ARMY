@@ -49,6 +49,15 @@ public static class NativeGpuInterop
         uint timeoutMs,
         out ulong checksum);
 
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_RenderTriangleAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int RenderTriangleAndReadback(
+        IntPtr context,
+        uint width,
+        uint height,
+        uint timeoutMs,
+        out uint centerPixelRgba,
+        out uint cornerPixelRgba);
+
     /// <summary>
     /// Uses the first high-performance DXGI hardware adapter, creates a D3D12
     /// context, clears a tiny off-screen texture and verifies the pixel readback.
@@ -120,6 +129,24 @@ public static class NativeGpuInterop
             if (actualComputeChecksum != expectedComputeChecksum)
                 return $"compute shader checksum не совпал ({actualComputeChecksum:X16})";
 
+            result = RenderTriangleAndReadback(context, 128, 128, 5000,
+                out uint triangleCenter, out uint triangleCorner);
+            if (result != 0)
+                return $"vertex/pixel graphics pipeline не пройден (HRESULT 0x{unchecked((uint)result):X8})";
+
+            byte triangleRed = (byte)(triangleCenter & 0xFF);
+            byte triangleGreen = (byte)((triangleCenter >> 8) & 0xFF);
+            byte triangleBlue = (byte)((triangleCenter >> 16) & 0xFF);
+            byte triangleAlpha = (byte)((triangleCenter >> 24) & 0xFF);
+            byte cornerRed = (byte)(triangleCorner & 0xFF);
+            byte cornerGreen = (byte)((triangleCorner >> 8) & 0xFF);
+            byte cornerBlue = (byte)((triangleCorner >> 16) & 0xFF);
+            if (triangleRed < 240 || triangleGreen is < 48 or > 54 ||
+                triangleBlue is < 18 or > 23 || triangleAlpha < 254 ||
+                cornerRed is < 9 or > 11 || cornerGreen is < 19 or > 21 ||
+                cornerBlue is < 39 or > 42)
+                return $"vertex/pixel graphics pipeline: pixel verification failed (center 0x{triangleCenter:X8}, corner 0x{triangleCorner:X8})";
+
             byte red = (byte)(pixel & 0xFF);
             byte green = (byte)((pixel >> 8) & 0xFF);
             byte blue = (byte)((pixel >> 16) & 0xFF);
@@ -128,7 +155,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · vertex/pixel pipeline OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
