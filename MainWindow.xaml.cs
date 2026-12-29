@@ -425,10 +425,10 @@ public partial class MainWindow : Window
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         startInfo.ArgumentList.Add("-Components");
-        // Pass validated components as separate PowerShell -File arguments.
-        // "Shaders" is not a valid component name in the upstream downloader.
-        foreach (var component in new[] { "D3D12", "DLSS", "Streamline", "MFG", "FSR", "SDL3" })
-            startInfo.ArgumentList.Add(component);
+        // PowerShell -File binds -Components as one comma-separated value.
+        // Passing each component as a separate argument makes the remaining
+        // names (for example "DLSS") look like unexpected positional arguments.
+        startInfo.ArgumentList.Add("D3D12,DLSS,Streamline,MFG,FSR,SDL3");
         startInfo.ArgumentList.Add("-Destination");
         startInfo.ArgumentList.Add(runtimeDirectory);
 
