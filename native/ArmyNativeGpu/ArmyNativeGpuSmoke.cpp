@@ -120,9 +120,9 @@ int main()
     {
         std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
                   << std::hex << firstPixel << "\n";
-        return 9;
+        return 10;
     }
 
-    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence and off-screen render/readback tests passed.\n";
+    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence, GPU buffer roundtrip and off-screen render/readback tests passed.\n";
     return 0;
 }
