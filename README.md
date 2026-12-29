@@ -21,16 +21,17 @@
 
 ## Overview
 
-ARMY is an experimental, independent desktop hub that keeps a selected game folder, a separately licensed compatibility runtime, shader preparation and a save workspace in one interface. It is a software-development experiment; it does not create, contain, or replace the game itself.
+ARMY is an experimental Windows launcher built around the project's own ARMY engine and tools. ARMY's own code handles the desktop interface, hardware and game-folder detection, profiles and settings, installation workflow, save workspace, backups and local diagnostics. A separate third-party compatibility runtime is used only for the compatibility tasks that the current project does not implement itself: translating/bridging supported Xbox Series game files for execution on Windows, starting that game build, and running the runtime's shader-preparation pipeline. ARMY coordinates these tasks and presents them in one interface; it does not create, contain, or replace the game itself.
 
 Choose the folder containing the supported Xbox Series game files. ARMY searches for a known game entry point automatically, remembers the selected folder and configures the compatibility runtime. There is no manual EXE picker.
 
 ## Features
 
 - **Folder-first setup:** select the game directory once in ARMY; the supported runtime is configured with that directory.
-- **Runtime setup:** download the selected stable runtime directly from its official release page, verify its published SHA-256 checksum, and extract it into ARMY's local data folder.
-- **Shader preparation:** run the runtime's documented full offline shader-preparation command before starting the game.
-- **Runtime shader streaming:** shaders not covered by pre-preparation are compiled by the runtime when gameplay needs them.
+- **ARMY engine and launcher:** the project's own code provides the interface, hardware detection, game-folder and executable discovery, settings storage, profile selection, runtime setup orchestration, save management, backups and logs.
+- **Compatibility backend:** the separate runtime is used for the Windows compatibility/translation layer, game-process launch and its supported shader preparation and shader streaming. These are backend functions, not ARMY-owned game-engine code.
+- **Runtime setup:** when required, ARMY downloads the separate runtime from its official upstream release, verifies the published SHA-256 checksum, and installs it into ARMY's local data folder.
+- **Shader preparation:** ARMY controls the workflow and selected profile; the actual offline shader-preparation operation is performed by the compatibility backend. Shaders not covered by pre-preparation may be compiled by that backend during gameplay.
 - **System analysis:** detect processor, graphics adapter, dedicated video memory through DXGI, installed RAM and display resolution.
 - **Save workspace:** create a local ARMY save folder automatically, move it when needed, import files and back up same-name files before replacement.
 - **Local diagnostics:** write troubleshooting details to a local log.
@@ -83,7 +84,7 @@ The artifact is a portable self-contained application, not an installer. No Pyth
 
 ARMY is independent and is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto VI, Rockstar Games and related names and marks belong to their respective rights holders. ARMY does not own those rights and does not distribute game files or bypass DRM.
 
-**Why Vodka Continued may appear in ARMY's technical details:** Vodka Continued is a separate, third-party compatibility runtime used by the current experimental integration to attempt to run supported Xbox Series game files on Windows and to provide shader preparation. It was not created by the ARMY project, is not owned by ARMY, and is not a Rockstar product. When runtime setup is requested, ARMY downloads it from its upstream release host, verifies the published SHA-256 checksum, and manages its installation and launch from the ARMY interface. The runtime remains a distinct component licensed by its authors under **GPL-3.0-or-later**; its identity, source and license are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md). It is not hidden or represented as ARMY-developed software. ARMY's own source code remains separately licensed under MIT.
+**What ARMY uses Vodka Continued for:** the current build uses this separate third-party runtime as a narrowly scoped compatibility backend. Its responsibilities are (1) the compatibility/translation layer needed to attempt execution of supported Xbox Series game files on Windows, (2) starting the supported game build, and (3) the runtime's shader preparation and in-game shader compilation pipeline. It is not the ARMY launcher, settings system, hardware detection, game-file discovery, save manager, backup system or user interface: those are implemented in ARMY's own code. We do not claim that the compatibility backend is our own engine, and we do not claim that ARMY independently implements the console-to-Windows compatibility layer. Vodka Continued is not developed, owned or maintained by ARMY and is not a Rockstar product. When setup is requested, ARMY downloads it from the official upstream release host and verifies the published SHA-256 checksum. The component remains separately licensed by its authors under **GPL-3.0-or-later**; its identity, source and license are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md). ARMY's own source code remains separately licensed under MIT.
 
 **Safety:** the runtime's maintainers warn about a fake download website impersonating the project. ARMY uses only the official release host and verifies the archive against the official SHA-256 file. Never download the runtime from unofficial mirrors.
 
