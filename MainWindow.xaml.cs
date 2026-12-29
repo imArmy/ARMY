@@ -35,8 +35,8 @@ public partial class MainWindow : Window
     {
         RefreshPaths();
         SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
-            ? "Игровая среда ещё не установлена"
-            : "Игровая среда " + RuntimeVersion + " готова";
+            ? "Компоненты запуска ещё не установлены"
+            : "Компоненты запуска готовы";
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
             GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
         WriteLog("ARMY started.");
@@ -325,7 +325,7 @@ public partial class MainWindow : Window
         var staging = RuntimeRoot + ".staging";
         if (Directory.Exists(staging)) Directory.Delete(staging, true);
 
-        ShaderStatusText.Text = "Скачиваем игровую среду с официального источника…";
+        ShaderStatusText.Text = "Загружаем компоненты запуска…";
         GameStatusText.Text = "Загрузка игровой среды " + RuntimeVersion + "…";
         InstallRuntimeButton.IsEnabled = false;
         PlayButton.IsEnabled = false;
@@ -355,7 +355,7 @@ public partial class MainWindow : Window
                     throw new InvalidDataException("Контрольная сумма архива не совпала. Архив не будет распакован.");
             }
 
-            ShaderStatusText.Text = "Распаковываем игровую среду…";
+            ShaderStatusText.Text = "Устанавливаем компоненты запуска…";
             Directory.CreateDirectory(staging);
             ZipFile.ExtractToDirectory(zipPath, staging, true);
             var extractedLauncher = Directory.EnumerateFiles(staging, "vodka-continued-launcher.exe", SearchOption.AllDirectories).FirstOrDefault();
@@ -372,7 +372,7 @@ public partial class MainWindow : Window
             await EnsureRuntimeDependenciesAsync(installedDirectory);
             _settings.RuntimeDirectory = installedDirectory;
             SaveSettings();
-            SidebarRuntimeText.Text = "Игровая среда " + RuntimeVersion + " установлена";
+            SidebarRuntimeText.Text = "Компоненты запуска установлены";
             WriteLog("Installed verified runtime " + RuntimeVersion + " from official release.");
             return Path.GetDirectoryName(installedLauncher)!;
         }
@@ -438,7 +438,7 @@ public partial class MainWindow : Window
             !Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any())
             throw new InvalidOperationException("Не удалось проверить наличие заменённых шейдеров.");
         File.WriteAllText(runtimeMarker, "D3D12, Shaders, DLSS, Streamline, FSR, SDL3");
-        SidebarRuntimeText.Text = "Среда " + RuntimeVersion + " · графические компоненты готовы";
+        SidebarRuntimeText.Text = "Графические компоненты готовы";
     }
 
     // Resolve a known game entry point without requiring one hard-coded filename.
@@ -555,16 +555,16 @@ public partial class MainWindow : Window
         try
         {
             var folder = await EnsureRuntimeInstalledAsync();
-            GameStatusText.Text = "Игровая среда " + RuntimeVersion + " установлена и готова.";
-            ShaderStatusText.Text = "Среда установлена. Можно подготовить шейдеры или запускать игру прямо из ARMY.";
+            GameStatusText.Text = "Компоненты запуска ARMY установлены и готовы.";
+            ShaderStatusText.Text = "Можно подготовить шейдеры или запускать игру прямо из ARMY.";
             StatusText.Text = "Игровая среда проверена по SHA-256.";
             WriteLog("Runtime install/check completed: " + folder);
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось установить игровую среду.";
+            GameStatusText.Text = "Не удалось установить компоненты запуска.";
             ShaderStatusText.Text = ex.Message;
-            MessageBox.Show("Не удалось установить игровую среду. Проверь подключение к интернету и попробуй ещё раз.\n\n" + ex.Message,
+            MessageBox.Show("Не удалось установить компоненты запуска. Проверь подключение к интернету и попробуй ещё раз.\n\n" + ex.Message,
                 "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
             WriteLog("Runtime install failed: " + ex);
         }
@@ -607,7 +607,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось запустить игровую среду.";
+            GameStatusText.Text = "Не удалось запустить игру.";
             MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
             WriteLog("Runtime launch failed: " + ex);
         }
