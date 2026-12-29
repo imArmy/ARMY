@@ -751,6 +751,29 @@ public partial class MainWindow : Window
         }
         try
         {
+            // Xbox/GDK layouts must never be handed to the legacy Windows-PE launcher.
+            // Until ARMY Native implements XVD mounting and the console ABI, stop with
+            // an explicit diagnostic instead of attempting an incompatible Vodka launch.
+            var xboxLayout = new XboxPackageLayoutInspector().Inspect(_settings.GameDirectory);
+            if (xboxLayout.LooksLikeXboxGdkPackage)
+            {
+                var markers = new List<string>();
+                if (xboxLayout.HasGameOsXvd) markers.Add("gameos.xvd");
+                if (xboxLayout.HasMicrosoftGameConfig) markers.Add("MicrosoftGame.Config");
+                if (xboxLayout.HasAppxManifest) markers.Add("AppxManifest");
+                var summary = "Обнаружена структура Xbox/GDK: " + string.Join(", ", markers) + ".";
+                GameStatusText.Text = "Обнаружена консольная сборка Xbox/GDK. Нужен собственный загрузчик ARMY Native.";
+                GameSessionStatusText.Text = "Запуск остановлен: формат Xbox/GDK ещё не поддерживается.";
+                WriteLog(summary);
+                foreach (var warning in xboxLayout.Warnings) WriteLog("Xbox package: " + warning);
+                MessageBox.Show(
+                    summary + Environment.NewLine + Environment.NewLine +
+                    "ARMY распознал формат папки, но пока не умеет монтировать gameos.xvd и запускать консольные модули. " +
+                    "Совместимый запуск не будет подменяться запуском через Vodka.",
+                    "ARMY Native · Xbox/GDK", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
             var installation = _armyCore.InspectInstallation(_settings.GameDirectory);
             if (!installation.IsValid || installation.ExecutablePath is null)
                 throw new InvalidDataException(string.Join(Environment.NewLine, installation.Errors));
