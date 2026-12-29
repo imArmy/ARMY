@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         ApplyTheme(_settings.Theme);
         SidebarRuntimeText.Text = "ARMY Native · собственный движок в разработке";
         InstallRuntimeButton.Visibility = Visibility.Collapsed;
+        PrepareShadersButton.Visibility = Visibility.Collapsed;
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
             GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
         WriteLog("ARMY started.");
@@ -713,32 +714,11 @@ public partial class MainWindow : Window
         return string.Empty;
     }
 
-    private async void InstallRuntime_Click(object sender, RoutedEventArgs e)
+    private void InstallRuntime_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            // A manual install request is also the user's retry action for optional
-            // graphics components that may have failed because of a temporary network issue.
-            var installedCli = FindRuntimeFile("vodka-continued.exe");
-            if (installedCli is not null)
-            {
-                var optionalAttemptMarker = Path.Combine(Path.GetDirectoryName(installedCli)!, ".army-optional-runtimes-attempted");
-                if (File.Exists(optionalAttemptMarker)) File.Delete(optionalAttemptMarker);
-            }
-            var folder = await EnsureRuntimeInstalledAsync();
-            GameStatusText.Text = "Компоненты запуска ARMY установлены и готовы.";
-            ShaderStatusText.Text = "Можно подготовить шейдеры или запускать игру прямо из ARMY.";
-            StatusText.Text = "Игровая среда проверена по SHA-256.";
-            WriteLog("Runtime install/check completed: " + folder);
-        }
-        catch (Exception ex)
-        {
-            GameStatusText.Text = "Не удалось установить компоненты запуска.";
-            ShaderStatusText.Text = ex.Message;
-            MessageBox.Show("Не удалось установить компоненты запуска. Проверь подключение к интернету и попробуй ещё раз.\n\n" + ex.Message,
-                "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Runtime install failed: " + ex);
-        }
+        MessageBox.Show(
+            "Установка сторонней среды отключена. ARMY больше не загружает её автоматически; собственный движок находится в разработке.",
+            "ARMY Native", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private async void Play_Click(object sender, RoutedEventArgs e)
@@ -964,65 +944,12 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private async void PrepareShaders_Click(object sender, RoutedEventArgs e)
+    private void PrepareShaders_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
-        {
-            MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        try
-        {
-            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
-            if (gameExe is null)
-                throw new FileNotFoundException("Не найден поддерживаемый файл запуска игры. Для подготовки шейдеров нужна распакованная совместимая сборка, а не только архивы или отдельные ресурсы.");
-            var gameDirectory = Path.GetDirectoryName(gameExe)!;
-            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
-            var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
-            if (!File.Exists(cli)) throw new FileNotFoundException("Компонент подготовки шейдеров не найден.", cli);
-
-            ShaderStatusText.Text = "Подготавливаем шейдеры в режиме " + _shaderPrepareMode.ToUpperInvariant() + ". Это может занять время…";
-            StatusText.Text = "Идёт предварительная подготовка шейдеров…";
-            var startInfo = new ProcessStartInfo(cli)
-            {
-                WorkingDirectory = runtimeDirectory,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            startInfo.ArgumentList.Add("prepare-shaders");
-            startInfo.ArgumentList.Add(gameDirectory);
-            startInfo.ArgumentList.Add("--console");
-            startInfo.ArgumentList.Add(_consoleProfile);
-            startInfo.ArgumentList.Add("--prepare-mode");
-            startInfo.ArgumentList.Add(_shaderPrepareMode);
-
-            using var process = new Process { StartInfo = startInfo };
-            if (!process.Start()) throw new InvalidOperationException("Не удалось запустить подготовку шейдеров.");
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException("Подготовка шейдеров завершилась с кодом " + process.ExitCode + ".\n" + stderr + "\n" + stdout);
-
-            ShaderStatusText.Text = "Предварительная подготовка завершена (" + _shaderPrepareMode.ToUpperInvariant() + "). При первом запуске и во время игры среда дополнительно соберёт шейдеры, которые потребуются динамически.";
-            StatusText.Text = "Шейдеры предварительно подготовлены.";
-            WriteLog("Shader preparation completed successfully (" + _shaderPrepareMode + "). " + stdout);
-            MessageBox.Show("Предварительная подготовка шейдеров завершена. Оставшиеся шейдеры будут собираться по мере необходимости во время игры.",
-                "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            ShaderStatusText.Text = "Не удалось подготовить шейдеры: " + ex.Message;
-            StatusText.Text = "Подготовка шейдеров не завершена.";
-            MessageBox.Show("Не удалось подготовить шейдеры.\n\n" + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Shader preparation failed: " + ex);
-        }
+        ShaderStatusText.Text = "Подготовка шейдеров станет доступна после реализации нативного GPU-конвейера ARMY.";
+        MessageBox.Show(
+            "Сторонняя подготовка шейдеров отключена. Сейчас ARMY развивает собственный D3D12/GPU-конвейер; игровой шейдерный формат и компиляция ещё не реализованы.",
+            "ARMY Native", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
