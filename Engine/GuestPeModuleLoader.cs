@@ -106,7 +106,18 @@ public sealed class GuestPeModuleLoader
             }
             registrationAdded = true;
 
-            var imports = _importBinder.InspectAndBind(peFile, memory, image.ImageBase, resolver);
+            var importInspection = new GuestPeImportInspector().Inspect(peFile);
+            if (!importInspection.Success)
+            {
+                resolver.UnregisterModule(moduleName);
+                registrationAdded = false;
+                image.Unmap();
+                return new(false, null, importInspection.Errors,
+                    mapping.Limitations.Concat(inspection.Limitations)
+                        .Concat(registration.Limitations).ToArray());
+            }
+
+            var imports = _importBinder.Bind(memory, image.ImageBase, importInspection.Imports, resolver);
             if (!imports.Success)
             {
                 resolver.UnregisterModule(moduleName);
@@ -117,8 +128,19 @@ public sealed class GuestPeModuleLoader
                         .Concat(registration.Limitations).ToArray());
             }
 
+            if (!resolver.TryAcquireModuleReferences(importInspection.Imports.Select(item => item.Module), out dependencyLease) ||
+                dependencyLease is null)
+            {
+                resolver.UnregisterModule(moduleName);
+                registrationAdded = false;
+                image.Unmap();
+                return Failure("A guest import dependency was unloaded while the module was being linked.");
+            }
+
+            var loadedModule = new GuestLoadedPeModule(moduleName, image, resolver, dependencyLease);
+            dependencyLease = null;
             return new(true,
-                new GuestLoadedPeModule(moduleName, image, resolver),
+                loadedModule,
                 [],
                 mapping.Limitations.Concat(inspection.Limitations)
                     .Concat(registration.Limitations)
@@ -128,6 +150,7 @@ public sealed class GuestPeModuleLoader
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
                                    OutOfMemoryException or AccessViolationException or OverflowException)
         {
+            dependencyLease?.Dispose();
             if (registrationAdded)
                 resolver.UnregisterModule(moduleName);
             image.Unmap();
