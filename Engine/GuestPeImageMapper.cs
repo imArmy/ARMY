@@ -223,7 +223,7 @@ public sealed class GuestPeImageMapper
                 imageBase, actualBase, sections, out relocatedImage, out var relocationError))
             return Failure(relocationError);
 
-        var headerSource = relocatedImage is null
+        ReadOnlySpan<byte> headerSource = relocatedImage is null
             ? data[..checked((int)sizeOfHeaders)]
             : relocatedImage.AsSpan(0, checked((int)sizeOfHeaders));
 
@@ -254,7 +254,7 @@ public sealed class GuestPeImageMapper
 
                 if (section.RawSize > 0)
                 {
-                    var sectionSource = relocatedImage is null
+                    ReadOnlySpan<byte> sectionSource = relocatedImage is null
                         ? data.Slice(checked((int)section.RawPointer), checked((int)section.RawSize))
                         : relocatedImage.AsSpan(checked((int)section.VirtualAddress), checked((int)section.RawSize));
                     memory.Write(allocation, sectionSource);
