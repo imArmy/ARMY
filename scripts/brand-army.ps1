@@ -98,7 +98,7 @@ ARMY is a community-branded launcher and runtime distribution based on Vodka Con
 3. Start ARMY.exe.
 4. Select your legally obtained supported game installation in the launcher and follow its preparation checks.
 
-The runtime executable is retained under its required upstream filename vodka-continued.exe because the launcher and runtime use that fixed internal path. It is an implementation file, not the product name.
+The runtime executable is distributed as ARMY-CORE.exe. The optional native renderer is ARMY-NATIVE-FPS.exe.
 
 ## System
 Windows 11 x64, supported DirectX 12 GPU and current drivers. The optional native renderer requires a supported RTX 30+ or Radeon RX 7000+ class GPU and the exact supported game build; it is experimental. The default renderer remains available when native renderer prerequisites are not met. No FPS guarantee is made.
