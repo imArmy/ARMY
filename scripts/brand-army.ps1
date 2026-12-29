@@ -481,4 +481,66 @@ $readmeText = Get-Content -LiteralPath $readmePath -Raw -Encoding UTF8
 $readmeText = $readmeText.Replace('The runtime executable is retained under its required upstream filename vodka-continued.exe because the launcher and runtime use that fixed internal path. It is an implementation file, not the product name.', 'The game runtime remains an internal implementation file. The optional native renderer is distributed as ARMY-NATIVE-FPS.exe inside the native folder.')
 Set-Content -LiteralPath $readmePath -Value $readmeText -Encoding UTF8
 
+
+# Use product-owned executable names throughout the packaged runtime. The Rust
+# Cargo package remains "larp" internally; its produced executable is copied
+# under ARMY-CORE.exe and every launcher discovery/migration path matches it.
+function Replace-RequiredText([string]$Path, [string]$Old, [string]$New) {
+    $content = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+    if (-not $content.Contains($Old)) { throw "Expected text was not found in '$Path': $Old" }
+    $content = $content.Replace($Old, $New)
+    Set-Content -LiteralPath $Path -Value $content -Encoding UTF8
+}
+
+$pathsSource = Join-Path $root 'launcher\src-tauri\src\platform\windows\paths.rs'
+Replace-RequiredText $pathsSource 'vodka-continued.exe' 'ARMY-CORE.exe'
+Replace-RequiredText $pathsSource 'vodka.exe' 'ARMY-CORE.exe'
+
+$configSource = Join-Path $root 'launcher\src-tauri\src\config.rs'
+$configText = Get-Content -LiteralPath $configSource -Raw -Encoding UTF8
+$configText = $configText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+$configText = $configText.Replace('vodka-continued-launcher.exe', 'ARMY.exe')
+$configText = $configText.Replace('VODKA', 'ARMY')
+Set-Content -LiteralPath $configSource -Value $configText -Encoding UTF8
+
+$runtimeBuildSource = Join-Path $root 'apps\larp\build.rs'
+Replace-RequiredText $runtimeBuildSource 'vodka-continued.exe' 'ARMY-CORE.exe'
+Replace-RequiredText $runtimeBuildSource 'vodka-continued' 'ARMY-CORE'
+
+# Keep every Rust call site, path migration, test fixture and UI translation in
+# agreement with the actual files shipped in the portable archive.
+Get-ChildItem -LiteralPath (Join-Path $root 'launcher\src-tauri\src') -Recurse -Filter '*.rs' -File | ForEach-Object {
+    $content = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
+    $content = $content.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+    $content = $content.Replace('vodka-continued-launcher.exe', 'ARMY.exe')
+    $content = $content.Replace('vodka-native.exe', 'ARMY-NATIVE-FPS.exe')
+    Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
+}
+Get-ChildItem -LiteralPath (Join-Path $root 'launcher\src') -Recurse -Filter '*.ts' -File | ForEach-Object {
+    $content = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
+    $content = $content.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+    $content = $content.Replace('vodka-continued-win64.zip', 'ARMY-Windows-x64.zip')
+    Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
+}
+
+# Rename the runtime package itself, not just the outer launcher archive.
+$releaseBuildPath = Join-Path $root 'scripts\build-release.ps1'
+$releaseBuildText = Get-Content -LiteralPath $releaseBuildPath -Raw -Encoding UTF8
+$releaseBuildText = $releaseBuildText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+$releaseBuildText = $releaseBuildText.Replace('vodka-continued-win64', 'army-core-win64')
+$releaseBuildText = $releaseBuildText.Replace('Vodka-Continued-Setup.exe', 'ARMY-Setup.exe')
+Set-Content -LiteralPath $releaseBuildPath -Value $releaseBuildText -Encoding UTF8
+
+# Profiles use only setting values already supported by the runtime.
+$graphicsPath = Join-Path $root 'launcher\src\graphics-presets.ts'
+$graphicsText = Get-Content -LiteralPath $graphicsPath -Raw -Encoding UTF8
+$graphicsText = $graphicsText.Replace("mode: 'ultra performance'", "mode: 'performance'")
+$graphicsText = $graphicsText.Replace("texture: '2 levels down'", "texture: '1 level down'")
+$graphicsText = $graphicsText.Replace("hint: 'Emergency low-memory profile: one-third internal resolution and reduced texture residency.'", "hint: 'Lowest VRAM use. Reduced texture detail, draw distance and crowd density.'")
+$graphicsText = $graphicsText.Replace("hint: 'Low-memory profile: prioritize frame-time stability and avoid texture streaming spikes.'", "hint: 'Lightweight profile for 6 GB graphics cards.'")
+$graphicsText = $graphicsText.Replace("hint: '30 FPS target profile for 8 GB GPUs: DLSS/FSR Performance, reduced texture pressure and crowd load.'", "hint: 'Balanced image quality and memory use for 8 GB graphics cards.'")
+Set-Content -LiteralPath $graphicsPath -Value $graphicsText -Encoding UTF8
+
+Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
+
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
