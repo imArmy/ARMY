@@ -402,7 +402,7 @@ public sealed class GuestCpuInterpreter
             {
                 case 0:
                     result = unchecked(left + immediate);
-                    updated = SetRegister32(updated, destination, result) with { Rflags = AddFlags32(left, immediate, result) };
+                    updated = SetRegister32(updated, destination, result) with { Rflags = AddFlags32(left, immediate, result, context.Rflags) };
                     break;
                 case 1:
                     result = left | immediate;
@@ -410,19 +410,19 @@ public sealed class GuestCpuInterpreter
                     break;
                 case 4:
                     result = left & immediate;
-                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 5:
                     result = unchecked(left - immediate);
-                    updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(left, immediate, result) };
+                    updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
                     break;
                 case 6:
                     result = left ^ immediate;
-                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 7:
                     result = unchecked(left - immediate);
-                    updated = updated with { Rflags = SubtractFlags32(left, immediate, result) };
+                    updated = updated with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
                     break;
                 default:
                     return Unsupported(context, $"Unsupported 32-bit immediate arithmetic extension /{extension}.");
@@ -488,14 +488,14 @@ public sealed class GuestCpuInterpreter
             case 0x0B:
             {
                 var result = left | right;
-                updatedRegister = SetRegister32(updatedRegister, opcode == 0x09 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x09 ? rm : reg, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                 break;
             }
             case 0x21:
             case 0x23:
             {
                 var result = left & right;
-                updatedRegister = SetRegister32(updatedRegister, opcode == 0x21 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x21 ? rm : reg, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                 break;
             }
             case 0x29:
@@ -509,7 +509,7 @@ public sealed class GuestCpuInterpreter
             case 0x33:
             {
                 var result = left ^ right;
-                updatedRegister = SetRegister32(updatedRegister, opcode == 0x31 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x31 ? rm : reg, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                 break;
             }
             case 0x39:
@@ -545,7 +545,7 @@ public sealed class GuestCpuInterpreter
 
     private static ulong SubtractFlags32(uint left, uint right, uint result, ulong previousFlags)
     {
-        var flags = LogicFlags32(result);
+        var flags = LogicFlags32(result, previousFlags);
         if (left < right) flags |= CarryFlag;
         if (((left ^ right) & (left ^ result) & 0x80000000u) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10u) != 0) flags |= AuxiliaryCarryFlag;
