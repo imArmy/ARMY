@@ -253,7 +253,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1110u).CopyTo(bytes, 0x244);
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
-        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\0").CopyTo(bytes, 0x250);
 
         var memory = new GuestAddressSpace();
         var resolver = new GuestImportResolver();
