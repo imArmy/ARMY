@@ -18,7 +18,7 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Guest GPU command stream (first protocol slice)
 
-- **Implemented:** an original, managed guest-command validation layer with bounded command counts and allocation sizes, resource-handle lifetime checks, explicit resource-state transitions, bounded buffer copies, dispatch-dimension checks and render-target validation.
+- **Implemented:** an original, managed guest-command validation layer with bounded command counts, per-buffer and aggregate GPU-memory budgets, a live-resource cap, null-entry rejection, resource-handle lifetime checks, explicit resource-state transitions, bounded buffer copies, dispatch-dimension checks and render-target validation.
 - **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
 - The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
 
