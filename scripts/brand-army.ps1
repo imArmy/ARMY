@@ -440,4 +440,45 @@ $ruAdditions = @'
 $ru = $ru.Replace('  "Simple": "Простая",', $ruAdditions + '  "Simple": "Простая",')
 Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
 
+
+# Give the optional native renderer an ARMY filename in the portable package.
+# The Cargo crate can keep its upstream package name; the launcher and package
+# are updated together so the renamed executable is still discovered correctly.
+$nativeSourcePath = Join-Path $root 'launcher\src-tauri\src\process\native.rs'
+$nativeSource = Get-Content -LiteralPath $nativeSourcePath -Raw -Encoding UTF8
+$nativeSource = $nativeSource.Replace('pub(crate) const EXE: &str = "vodka-native.exe";', 'pub(crate) const EXE: &str = "ARMY-NATIVE-FPS.exe";')
+if (-not $nativeSource.Contains('pub(crate) const EXE: &str = "ARMY-NATIVE-FPS.exe";')) { throw 'Could not update the native renderer filename in the launcher.' }
+Set-Content -LiteralPath $nativeSourcePath -Value $nativeSource -Encoding UTF8
+
+$releaseBuildPath = Join-Path $root 'scripts\build-release.ps1'
+$releaseBuild = Get-Content -LiteralPath $releaseBuildPath -Raw -Encoding UTF8
+$releaseBuild = $releaseBuild.Replace("$nativePrograms = @('vodka-native.exe',", "$nativePrograms = @('ARMY-NATIVE-FPS.exe',")
+$releaseBuild = $releaseBuild.Replace("'native' = '^(vodka-native\.exe\|", "'native' = '^(ARMY-NATIVE-FPS\.exe\|")
+$renameAnchor = @'
+foreach ($name in $nativePrograms) {
+    if (-not (Test-Path -LiteralPath (Join-Path $nativeOut $name) -PathType Leaf)) { throw "Missing native program '$name' in '$nativeOut'." }
+}
+'@
+$renameBlock = @'
+$oldNativeExe = Join-Path $nativeOut 'vodka-native.exe'
+$armyNativeExe = Join-Path $nativeOut 'ARMY-NATIVE-FPS.exe'
+if (Test-Path -LiteralPath $oldNativeExe -PathType Leaf) {
+    if (Test-Path -LiteralPath $armyNativeExe) { throw "Both old and ARMY native renderer files exist in '$nativeOut'." }
+    Rename-Item -LiteralPath $oldNativeExe -NewName 'ARMY-NATIVE-FPS.exe'
+}
+foreach ($name in $nativePrograms) {
+    if (-not (Test-Path -LiteralPath (Join-Path $nativeOut $name) -PathType Leaf)) { throw "Missing native program '$name' in '$nativeOut'." }
+}
+'@
+if (-not $releaseBuild.Contains($renameAnchor)) { throw 'Could not locate native packaging validation block.' }
+$releaseBuild = $releaseBuild.Replace($renameAnchor, $renameBlock)
+if (-not $releaseBuild.Contains("$nativePrograms = @('ARMY-NATIVE-FPS.exe',")) { throw 'Could not update native package file list.' }
+Set-Content -LiteralPath $releaseBuildPath -Value $releaseBuild -Encoding UTF8
+
+# Keep the package instructions consistent with the new visible executable name.
+$readmePath = Join-Path $root 'README.md'
+$readmeText = Get-Content -LiteralPath $readmePath -Raw -Encoding UTF8
+$readmeText = $readmeText.Replace('The runtime executable is retained under its required upstream filename vodka-continued.exe because the launcher and runtime use that fixed internal path. It is an implementation file, not the product name.', 'The game runtime remains an internal implementation file. The optional native renderer is distributed as ARMY-NATIVE-FPS.exe inside the native folder.')
+Set-Content -LiteralPath $readmePath -Value $readmeText -Encoding UTF8
+
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
