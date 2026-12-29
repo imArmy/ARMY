@@ -11,7 +11,7 @@ ARMY Engine развивается отдельно от интерфейса л
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
 - **Compatibility Backends** — отдельные реализации совместимости. На первом этапе используется адаптер к Vodka Continued.
-- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). Current submission tests are empty command lists; this is not yet a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
+- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
 - **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
 
@@ -71,7 +71,7 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 2. Audit the current upstream runtime source and dependencies.
 3. Connect the current runtime through a backend adapter while preserving attribution.
 4. Port independent subsystems only after testing and license review.
-5. Develop original graphics and compatibility modules independently. The first native module now probes DXGI adapters and D3D12 device creation; the next work is guest resource-state tracking, copy/compute/render command translation, descriptor heaps, barriers, swapchain/presentation and shader translation.
+5. Develop original graphics and compatibility modules independently. The first native module now probes DXGI adapters and D3D12 device creation; the next work is guest resource-state tracking, guest command translation, swapchain/presentation, texture format conversion and shader translation.
 6. Compare results against the reference runtime using identical builds and scenes.
 7. Switch users to ARMY Native only after stability is demonstrated.
 
