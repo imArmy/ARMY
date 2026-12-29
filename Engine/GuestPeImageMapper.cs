@@ -55,9 +55,10 @@ public sealed record GuestPeMapResult(
 
 /// <summary>
 /// Maps a bounded AMD64 PE32+ image into isolated guest memory.
-/// This maps headers and sections only: imports are not resolved, relocations
-/// are not applied, TLS/load-config callbacks are not run, and guest code is
-/// never executed. Images must fit at their preferred base address.
+/// Headers and sections are copied into guest-owned regions with W^X checks;
+/// supported DIR64 base relocations are applied when a non-preferred base is
+/// requested. Imports are not resolved here, TLS/load-config callbacks are not
+/// run, and guest code is never executed.
 /// </summary>
 public sealed class GuestPeImageMapper
 {
