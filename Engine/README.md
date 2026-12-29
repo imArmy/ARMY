@@ -24,7 +24,7 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### PE export inspection and guest module linking (experimental)
 
-- **Implemented:** a bounded AMD64 PE32+ export inspector reads named and ordinal exports without loading host DLLs. A mapped-image registrar exposes only executable guest addresses inside a live mapped image; ordinal-only exports are supported and forwarded exports are validated but not followed. `GuestPeModuleLoader` owns map/register/unload lifetime and removes exports from the resolver before unmapping. Smoke tests cover named/ordinal lookup, malformed tables, forwarders, and unload cleanup.
+- **Implemented:** a bounded AMD64 PE32+ export inspector reads named and ordinal exports without loading host DLLs. A mapped-image registrar exposes only executable guest addresses inside a live mapped image; ordinal-only exports are supported and forwarded exports are validated but not followed. `GuestPeModuleLoader` owns map/register/unload lifetime and removes exports from the resolver before unmapping; it does not execute DllMain, TLS callbacks, or module entry points. Smoke tests cover named/ordinal lookup, malformed tables, forwarders, and unload cleanup.
 - **Not implemented:** forwarded-export resolution, API-set contracts, delay-load imports, module initialization order, TLS callbacks or complete Windows/Xbox loader semantics.
 
 ### AMD64 guest CPU execution (experimental foundation)
