@@ -31,6 +31,7 @@ public sealed class GuestMappedImage
         Sections = sections;
     }
 
+    public bool IsMapped => !_unmapped;
     public ulong ImageBase { get; }
     public ulong EntryPoint { get; }
     public ulong ImageSize { get; }
