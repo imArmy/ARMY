@@ -85,8 +85,12 @@ public sealed class GuestImportResolver
         return true;
     }
 
-    private static string NormalizeModuleName(string name) =>
-        name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-            ? name
-            : name + ".dll";
+    private static string NormalizeModuleName(string name)
+    {
+        var normalized = name.Trim();
+        // PE imports may target .dll modules or Xbox kernel images such as
+        // xboxkrnl.exe. Preserve an explicit extension instead of turning
+        // xboxkrnl.exe into the invalid xboxkrnl.exe.dll.
+        return Path.HasExtension(normalized) ? normalized : normalized + ".dll";
+    }
 }
