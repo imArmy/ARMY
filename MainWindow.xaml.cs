@@ -390,7 +390,8 @@ public partial class MainWindow : Window
         var shadersReady = Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) &&
             Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any();
         var dlssReady = File.Exists(Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll"));
-        if (d3d12Ready && shadersReady && dlssReady) return;
+        var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
+        if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady) return;
 
         var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
         if (!File.Exists(script))
@@ -432,6 +433,7 @@ public partial class MainWindow : Window
         if (!Directory.Exists(Path.Combine(runtimeDirectory, "shader-replace")) ||
             !Directory.EnumerateFiles(Path.Combine(runtimeDirectory, "shader-replace"), "*", SearchOption.AllDirectories).Any())
             throw new InvalidOperationException("Не удалось проверить наличие заменённых шейдеров.");
+        File.WriteAllText(runtimeMarker, "D3D12, Shaders, DLSS, Streamline, FSR, SDL3");
         SidebarRuntimeText.Text = "Среда " + RuntimeVersion + " · графические компоненты готовы";
     }
 
