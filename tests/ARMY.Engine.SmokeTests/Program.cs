@@ -2,6 +2,47 @@ using ARMY.Engine;
 
 var checks = new List<(string Name, Action Run)>
 {
+    ("Resolve ARMY-owned guest imports without loading host DLLs", () =>
+    {
+        var resolver = new GuestImportResolver();
+        Assert(resolver.RegisterModule("xam.xex", new[]
+        {
+            new GuestExport("XamGetSystemVersion", 7, 0x0000000100001000),
+            new GuestExport("XamGetMemoryStatus", 8, 0x0000000100002000)
+        }), "A new guest platform module should register.");
+        Assert(!resolver.RegisterModule("XAM.DLL", Array.Empty<GuestExport>()),
+            "Module registration must reject duplicate normalized names.");
+        Assert(resolver.TryResolve(new GuestImportRequest("xam.dll", "XamGetSystemVersion", null), out var byName) &&
+               byName == 0x0000000100001000,
+            "Named guest imports should resolve case-insensitively by module.");
+        Assert(resolver.TryResolve(new GuestImportRequest("XAM", null, 8), out var byOrdinal) &&
+               byOrdinal == 0x0000000100002000,
+            "Ordinal guest imports should resolve.");
+        Assert(!resolver.TryResolve(new GuestImportRequest("kernel32.dll", "LoadLibraryW", null), out _),
+            "Unregistered host DLLs must never be loaded implicitly.");
+    }),
+    ("Resolve guest import sets atomically", () =>
+    {
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.exe", new[]
+        {
+            new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000)
+        });
+        var requests = new[]
+        {
+            new GuestImportRequest("xboxkrnl.exe", "KeQueryPerformanceCounter", null),
+            new GuestImportRequest("xboxkrnl.exe", "MissingService", null)
+        };
+        Assert(!resolver.TryResolveAll(requests, out var addresses, out var unresolved),
+            "An import set with a missing service must fail.");
+        Assert(addresses.Count == 0 && unresolved?.Name == "MissingService",
+            "A failed import set must not expose a partial address table.");
+        var valid = new[] { requests[0] };
+        Assert(resolver.TryResolveAll(valid, out addresses, out unresolved) &&
+               addresses.SequenceEqual(new ulong[] { 0x0000000200001000 }) && unresolved is null,
+            "A complete import set should resolve in request order.");
+    }),
+
     ("Reject missing game directory", () =>
     {
         var result = new GameInstallationInspector().Inspect(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
