@@ -21,6 +21,8 @@ public sealed class GuestImportResolver
 
     private readonly Dictionary<string, ModuleExports> _modules =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _moduleReferences =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
 
     public int RegisteredModuleCount
@@ -48,8 +50,13 @@ public sealed class GuestImportResolver
         }
 
         lock (_gate)
-            return _modules.TryAdd(NormalizeModuleName(moduleName),
-                new ModuleExports(byName, byOrdinal));
+        {
+            var normalized = NormalizeModuleName(moduleName);
+            if (!_modules.TryAdd(normalized, new ModuleExports(byName, byOrdinal)))
+                return false;
+            _moduleReferences[normalized] = 0;
+            return true;
+        }
     }
 
     public bool UnregisterModule(string moduleName)
@@ -57,7 +64,15 @@ public sealed class GuestImportResolver
         if (string.IsNullOrWhiteSpace(moduleName))
             return false;
         lock (_gate)
-            return _modules.Remove(NormalizeModuleName(moduleName));
+        {
+            var normalized = NormalizeModuleName(moduleName);
+            if (!_modules.ContainsKey(normalized) ||
+                !_moduleReferences.TryGetValue(normalized, out var references) ||
+                references != 0)
+                return false;
+            _moduleReferences.Remove(normalized);
+            return _modules.Remove(normalized);
+        }
     }
 
     public bool TryResolve(GuestImportRequest request, out ulong address)
@@ -106,6 +121,49 @@ public sealed class GuestImportResolver
         }
     }
 
+    /// <summary>
+    /// Pins every distinct imported guest module atomically. A pinned module
+    /// cannot be unregistered until the returned lease is disposed.
+    /// </summary>
+    public bool TryAcquireModuleReferences(
+        IEnumerable<string> moduleNames,
+        out GuestModuleReferenceLease? lease)
+    {
+        ArgumentNullException.ThrowIfNull(moduleNames);
+        var normalized = moduleNames
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(NormalizeModuleName)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        lock (_gate)
+        {
+            if (normalized.Any(name => !_modules.ContainsKey(name)))
+            {
+                lease = null;
+                return false;
+            }
+
+            foreach (var name in normalized)
+                _moduleReferences[name] = checked(_moduleReferences[name] + 1);
+            lease = new GuestModuleReferenceLease(this, normalized);
+            return true;
+        }
+    }
+
+    internal void ReleaseModuleReferences(IReadOnlyList<string> moduleNames)
+    {
+        lock (_gate)
+        {
+            foreach (var name in moduleNames)
+            {
+                if (!_moduleReferences.TryGetValue(name, out var references) || references <= 0)
+                    continue;
+                _moduleReferences[name] = references - 1;
+            }
+        }
+    }
+
     private static string NormalizeModuleName(string name)
     {
         var normalized = name.Trim();
@@ -113,5 +171,24 @@ public sealed class GuestImportResolver
         // xboxkrnl.exe. Preserve an explicit extension instead of turning
         // xboxkrnl.exe into the invalid xboxkrnl.exe.dll.
         return Path.HasExtension(normalized) ? normalized : normalized + ".dll";
+    }
+}
+
+
+/// <summary>Holds imported guest modules alive for the lifetime of a dependent image.</summary>
+public sealed class GuestModuleReferenceLease : IDisposable
+{
+    private GuestImportResolver? _resolver;
+    private readonly string[] _moduleNames;
+
+    internal GuestModuleReferenceLease(GuestImportResolver resolver, string[] moduleNames)
+    {
+        _resolver = resolver;
+        _moduleNames = moduleNames;
+    }
+
+    public void Dispose()
+    {
+        Interlocked.Exchange(ref _resolver, null)?.ReleaseModuleReferences(_moduleNames);
     }
 }
