@@ -64,7 +64,7 @@ public sealed class GuestServiceModule : IDisposable
 
         if (string.IsNullOrWhiteSpace(moduleName))
             return Failure("A guest service module name is required.");
-        if (definitions.Count == 0 || definitions.Count > GuestAddressSpace.PageSize / 16)
+        if (definitions.Count == 0 || definitions.Count > (int)(GuestAddressSpace.PageSize / 16))
             return Failure("The guest service module must contain between 1 and 256 service exports.");
 
         var names = new HashSet<string>(StringComparer.Ordinal);
