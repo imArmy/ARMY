@@ -157,6 +157,47 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     })
+,
+    ("Translate validated guest resources and copies into D3D12 plans", () =>
+    {
+        var translator = new D3D12GuestCommandTranslator();
+        var result = translator.Translate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 2, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 1, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 2, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopyDestination),
+            new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 1, OtherResource: 2, Offset: 16, OtherOffset: 32, Size: 64),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 1),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 2)
+        });
+        Assert(result.IsValid && result.Commands.Count == 7, "A valid guest stream should produce a D3D12 plan.");
+        Assert(result.Commands[2].Kind == D3D12PlannedCommandKind.ResourceBarrier &&
+               result.Commands[2].After == D3D12ResourceState.CopySource,
+            "The CopySource transition was not mapped to D3D12.");
+        Assert(result.Commands[4].Kind == D3D12PlannedCommandKind.CopyBuffer &&
+               result.Commands[4].Offset == 16 && result.Commands[4].OtherOffset == 32 &&
+               result.Commands[4].Size == 64,
+            "Copy offsets and size were not preserved.");
+    }),
+    ("Map shader read to both D3D12 shader stages", () =>
+    {
+        Assert(D3D12GuestCommandTranslator.TryMapResourceState(
+            GuestGpuResourceState.ShaderRead, out var state),
+            "ShaderRead should have a D3D12 state mapping.");
+        Assert(state == (D3D12ResourceState.PixelShaderResource | D3D12ResourceState.NonPixelShaderResource),
+            "ShaderRead must include pixel and non-pixel shader resource states.");
+    }),
+    ("Reject invalid guest streams before D3D12 translation", () =>
+    {
+        var translator = new D3D12GuestCommandTranslator();
+        var result = translator.Translate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 404, OtherResource: 405, Size: 4)
+        });
+        Assert(!result.IsValid && result.Commands.Count == 0 && result.Errors.Count > 0,
+            "Invalid handles must not produce a native command plan.");
+    })
 };
 
 var failures = new List<string>();
