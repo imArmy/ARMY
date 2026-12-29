@@ -58,6 +58,7 @@
 - Добавлена подготовка начального guest thread stack по Windows x64 ABI: RCX/RDX/R8/R9, 32-byte shadow space, дополнительные integer arguments на стеке и проверка executable entry point.
 - Добавлен минимальный fail-closed AMD64 interpreter foundation: NOP, REX.W `MOV reg, imm64` и `RET`, с проверкой execute/read прав гостевой памяти и отдельным результатом для return sentinel. Любая неподдерживаемая инструкция возвращает ошибку без изменения CPU context.
 - Добавлен bounded run loop: выполняет последовательность поддерживаемых инструкций до return sentinel, ошибки или исчерпания заданного лимита (максимум 1 000 000 инструкций).
+- Добавлен экспериментальный сквозной `GuestPeExecutionPipeline`: PE mapping → import inspection/binding → Windows x64 thread bootstrap → bounded CPU run; гостевой стек и образ освобождаются после выполнения/ошибки, а существующие выделения памяти сохраняются.
 - Это только тестируемое начало исполнения: полноценная x64 ISA, ModRM/SIB адресация, arithmetic/flags, SIMD/FPU, исключения, системные вызовы, переключение потоков и реальный игровой код пока не поддерживаются.
 - Разобрать стандартные AMD64 PE32+ import descriptors, lookup thunks, импорты по имени/ordinal и RVA IAT с проверкой границ файла.
 - Разрешать импорты только через явный реестр ARMY-owned guest modules; неизвестные host DLL не загружать автоматически.
