@@ -50,14 +50,15 @@ The runtime is a compatibility layer for supported Xbox Series game files; it is
 1. Download and run the latest successful **ARMY-Windows-x64** artifact from [GitHub Actions](https://github.com/imArmy/ARMY/actions/workflows/build.yml).
 2. In ARMY, select the folder containing the supported game files (including `game_scarlett_master.exe`).
 3. Press **Install game environment** or **Play**. ARMY downloads the stable runtime from its official upstream release, checks the SHA-256 digest published with that release and installs it under `%LOCALAPPDATA%\\ARMY\\Runtime`.
-4. Press **Prepare shaders** to pre-translate shaders and warm the supported pipeline cache. Full preparation can take a while.
-5. Press **Play**. ARMY opens the runtime launcher with the selected game folder already configured; press Play in that launcher to start the game.
+4. ARMY runs the runtime's included, checksum-verifying component installer for Direct3D 12, replacement shaders, DLSS, Streamline, FSR and SDL3.
+5. Press **Prepare shaders** to pre-translate shaders and warm the supported pipeline cache. Full preparation can take a while.
+6. Press **Play**. ARMY locates `game_scarlett_master.exe` automatically and launches it through the runtime CLI; no EXE picker or second launcher window is required.
 
 The runtime may still compile shaders the first time a particular effect or scene is needed. This is expected: offline preparation cannot guarantee that every possible in-game shader or pipeline has already been encountered.
 
 ## Shader preparation modes
 
-ARMY currently uses the runtime's documented **Full** mode. The upstream runtime also documents Balanced and Fast modes, but ARMY does not expose them yet. Keep the shader cache between launches and updates unless troubleshooting instructions say otherwise.
+ARMY currently uses the runtime's documented **Full** mode and passes the same automatically selected console profile to both preparation and gameplay. For systems with up to 8.5 GB dedicated VRAM or 16 GB RAM, it chooses the lower-memory Series S profile; otherwise it chooses Series X. The upstream runtime also documents Balanced and Fast modes, but ARMY does not expose them yet. Keep the shader cache between launches and updates unless troubleshooting instructions say otherwise.
 
 ## Local data
 
@@ -86,7 +87,7 @@ The optional compatibility runtime is a separate third-party program, downloaded
 
 ## Project status
 
-Preview build. Runtime download, checksum verification, folder configuration, shader preparation and runtime-launcher handoff are implemented in source and are being validated by GitHub Actions. A successful CI build verifies compilation, not full compatibility with every game installation or GPU.
+Preview build. Runtime download, checksum verification, graphics-component installation, automatic game-folder configuration, direct game launch and shader preparation are implemented in source and are being validated by GitHub Actions. A successful CI build verifies compilation, not full compatibility with every game installation or GPU.
 
 ## Contributing
 
