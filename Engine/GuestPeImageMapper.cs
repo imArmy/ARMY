@@ -77,7 +77,7 @@ public sealed class GuestPeImageMapper
         uint RawPointer,
         uint Characteristics);
 
-    public GuestPeMapResult Map(string path, GuestAddressSpace memory)
+    public GuestPeMapResult Map(string path, GuestAddressSpace memory, ulong? loadAddress = null)
     {
         if (string.IsNullOrWhiteSpace(path))
             return Failure("No executable path was supplied.");
@@ -89,7 +89,7 @@ public sealed class GuestPeImageMapper
             if (!info.Exists) return Failure("The executable file does not exist.");
             if (info.Length < 64 || info.Length > MaximumImageFileBytes)
                 return Failure("The executable file size is outside the supported bounds.");
-            return Map(File.ReadAllBytes(path), memory);
+            return Map(File.ReadAllBytes(path), memory, loadAddress);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -97,7 +97,7 @@ public sealed class GuestPeImageMapper
         }
     }
 
-    public GuestPeMapResult Map(ReadOnlyMemory<byte> file, GuestAddressSpace memory)
+    public GuestPeMapResult Map(ReadOnlyMemory<byte> file, GuestAddressSpace memory, ulong? loadAddress = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         if (file.Length < 64 || file.Length > MaximumImageFileBytes)
@@ -212,15 +212,30 @@ public sealed class GuestPeImageMapper
                 (ulong)entryRva < (ulong)s.VirtualAddress + Math.Max(s.VirtualSize, s.RawSize)))
             return Failure("The PE entry point is not inside an executable section.");
 
+        var actualBase = loadAddress ?? imageBase;
+        if (actualBase == 0 || actualBase % GuestAddressSpace.PageSize != 0 ||
+            actualBase > ulong.MaxValue - sizeOfImage)
+            return Failure("The requested load base is not page-aligned or would overflow the guest address space.");
+
+        byte[]? relocatedImage = null;
+        if (actualBase != imageBase &&
+            !TryCreateRelocatedImage(data, optional, optionalSize, sizeOfHeaders, sizeOfImage,
+                imageBase, actualBase, sections, out relocatedImage, out var relocationError))
+            return Failure(relocationError);
+
+        var headerSource = relocatedImage is null
+            ? data[..checked((int)sizeOfHeaders)]
+            : relocatedImage.AsSpan(0, checked((int)sizeOfHeaders));
+
         var allocations = new List<ulong>();
         var mappedSections = new List<GuestMappedSection>();
         try
         {
             var headerAddress = memory.Allocate(sizeOfHeaders,
                 GuestMemoryAccess.Read | GuestMemoryAccess.Write,
-                "pe-headers", imageBase);
+                "pe-headers", actualBase);
             allocations.Add(headerAddress);
-            memory.Write(headerAddress, data[..checked((int)sizeOfHeaders)]);
+            memory.Write(headerAddress, headerSource);
             memory.Protect(headerAddress, sizeOfHeaders, GuestMemoryAccess.Read);
 
             foreach (var section in ordered)
@@ -231,27 +246,32 @@ public sealed class GuestPeImageMapper
                 if ((section.Characteristics & SectionMemWrite) != 0) access |= GuestMemoryAccess.Write;
                 if ((section.Characteristics & SectionMemExecute) != 0) access |= GuestMemoryAccess.Execute;
 
-                var address = checked(imageBase + section.VirtualAddress);
+                var address = checked(actualBase + section.VirtualAddress);
                 var allocation = memory.Allocate(mappedSize,
                     GuestMemoryAccess.Read | GuestMemoryAccess.Write,
                     "pe-section:" + section.Name, address);
                 allocations.Add(allocation);
 
                 if (section.RawSize > 0)
-                    memory.Write(allocation, data.Slice(checked((int)section.RawPointer), checked((int)section.RawSize)));
+                {
+                    var sectionSource = relocatedImage is null
+                        ? data.Slice(checked((int)section.RawPointer), checked((int)section.RawSize))
+                        : relocatedImage.AsSpan(checked((int)section.VirtualAddress), checked((int)section.RawSize));
+                    memory.Write(allocation, sectionSource);
+                }
 
                 memory.Protect(allocation, mappedSize, access);
                 mappedSections.Add(new GuestMappedSection(
                     section.Name, allocation, AlignUp(mappedSize, GuestAddressSpace.PageSize), access));
             }
 
-            var entryPoint = checked(imageBase + entryRva);
-            var image = new GuestMappedImage(memory, imageBase, entryPoint,
+            var entryPoint = checked(actualBase + entryRva);
+            var image = new GuestMappedImage(memory, actualBase, entryPoint,
                 sizeOfImage, allocations.ToArray(), mappedSections.ToArray());
             return new GuestPeMapResult(true, image, [],
             [
                 "Import address tables are not resolved.",
-                "Base relocations are not applied; the image must map at its preferred base.",
+                "When mapping away from the preferred base, only AMD64 DIR64 base relocations are applied; other relocation types are rejected.",
                 "TLS callbacks, load-config processing and loader notifications are not executed.",
                 "Guest code is never executed by this mapper."
             ]);
@@ -262,6 +282,134 @@ public sealed class GuestPeImageMapper
                 memory.Free(address);
             return Failure("The PE image could not be mapped safely: " + ex.Message);
         }
+    }
+
+    private static bool TryCreateRelocatedImage(
+        ReadOnlySpan<byte> file,
+        int optionalHeaderOffset,
+        ushort optionalHeaderSize,
+        uint sizeOfHeaders,
+        uint sizeOfImage,
+        ulong preferredBase,
+        ulong actualBase,
+        IReadOnlyList<Section> sections,
+        out byte[]? image,
+        out string error)
+    {
+        image = null;
+        error = "The image cannot be relocated safely.";
+
+        const int directoryCountOffset = 108;
+        const int directoryStartOffset = 112;
+        const int baseRelocationDirectoryIndex = 5;
+        if (optionalHeaderSize < directoryStartOffset + (baseRelocationDirectoryIndex + 1) * 8 ||
+            U32(file, optionalHeaderOffset + directoryCountOffset) <= baseRelocationDirectoryIndex)
+        {
+            error = "The image has no usable base-relocation directory and cannot be loaded away from its preferred base.";
+            return false;
+        }
+
+        var directoryOffset = optionalHeaderOffset + directoryStartOffset + baseRelocationDirectoryIndex * 8;
+        var relocationRva = U32(file, directoryOffset);
+        var relocationSize = U32(file, directoryOffset + 4);
+        if (relocationRva == 0 || relocationSize < 8 ||
+            (ulong)relocationRva + relocationSize > sizeOfImage ||
+            !IsMappedImageRange(relocationRva, relocationSize, sizeOfHeaders, sections))
+        {
+            error = "The base-relocation directory is missing or outside mapped image regions.";
+            return false;
+        }
+
+        var mapped = new byte[checked((int)sizeOfImage)];
+        file[..checked((int)sizeOfHeaders)].CopyTo(mapped);
+        foreach (var section in sections)
+        {
+            if (section.RawSize == 0) continue;
+            file.Slice(checked((int)section.RawPointer), checked((int)section.RawSize))
+                .CopyTo(mapped.AsSpan(checked((int)section.VirtualAddress), checked((int)section.RawSize)));
+        }
+
+        var delta = unchecked(actualBase - preferredBase);
+        ulong consumed = 0;
+        var totalEntries = 0;
+        while (consumed < relocationSize)
+        {
+            if (relocationSize - consumed < 8)
+            {
+                error = "The base-relocation directory ends with a truncated block header.";
+                return false;
+            }
+
+            var blockOffset = checked((int)((ulong)relocationRva + consumed));
+            var pageRva = U32(mapped, blockOffset);
+            var blockSize = U32(mapped, blockOffset + 4);
+            if (blockSize < 8 || (blockSize & 1) != 0 || blockSize > relocationSize - consumed)
+            {
+                error = "The base-relocation block has an invalid size.";
+                return false;
+            }
+
+            var entryCount = (blockSize - 8) / 2;
+            if (entryCount > 65536 - totalEntries)
+            {
+                error = "The base-relocation table exceeds the supported entry limit.";
+                return false;
+            }
+
+            for (uint index = 0; index < entryCount; index++)
+            {
+                var entryOffset = blockOffset + 8 + checked((int)index * 2);
+                var entry = U16(mapped, entryOffset);
+                var type = (ushort)(entry >> 12);
+                if (type == 0) continue; // IMAGE_REL_BASED_ABSOLUTE padding.
+                if (type != 10)
+                {
+                    error = $"Unsupported AMD64 base-relocation type {type}; only DIR64 is supported.";
+                    return false;
+                }
+
+                var targetRva64 = (ulong)pageRva + (uint)(entry & 0x0FFF);
+                if (targetRva64 > uint.MaxValue ||
+                    !IsMappedImageRange((uint)targetRva64, sizeof(ulong), sizeOfHeaders, sections))
+                {
+                    error = "A DIR64 relocation target lies outside mapped image regions.";
+                    return false;
+                }
+
+                var targetOffset = checked((int)targetRva64);
+                var original = U64(mapped, targetOffset);
+                BinaryPrimitives.WriteUInt64LittleEndian(
+                    mapped.AsSpan(targetOffset, sizeof(ulong)), unchecked(original + delta));
+                totalEntries++;
+            }
+
+            consumed += blockSize;
+        }
+
+        if (totalEntries == 0)
+        {
+            error = "The relocation directory contains no applicable DIR64 entries.";
+            return false;
+        }
+
+        image = mapped;
+        error = string.Empty;
+        return true;
+    }
+
+    private static bool IsMappedImageRange(
+        uint rva, uint size, uint sizeOfHeaders, IReadOnlyList<Section> sections)
+    {
+        if (size == 0) return false;
+        if (rva < sizeOfHeaders && size <= sizeOfHeaders - rva)
+            return true;
+
+        return sections.Any(section =>
+        {
+            var mappedSize = Math.Max(section.VirtualSize, section.RawSize);
+            return rva >= section.VirtualAddress &&
+                   (ulong)rva + size <= (ulong)section.VirtualAddress + mappedSize;
+        });
     }
 
     private static GuestPeMapResult Failure(string error) => new(false, null, [error], []);
