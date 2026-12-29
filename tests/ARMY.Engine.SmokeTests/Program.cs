@@ -8,7 +8,7 @@ var checks = new List<(string Name, Action Run)>
         var bytes = CreatePe32PlusFixture();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
-        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
         BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
         BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320);
@@ -97,7 +97,7 @@ var checks = new List<(string Name, Action Run)>
         var bytes = CreatePe32PlusFixture();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110); // Import directory RVA.
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
-        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300); // OriginalFirstThunk.
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300); // OriginalFirstThunk.
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C); // Module name.
         BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310); // FirstThunk / IAT.
         BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320); // Import-by-name RVA.
@@ -122,7 +122,7 @@ var checks = new List<(string Name, Action Run)>
         var bytes = CreatePe32PlusFixture();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(20u).CopyTo(bytes, 0x114);
-        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
         BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
         var result = new GuestPeImportInspector().Inspect(bytes);
