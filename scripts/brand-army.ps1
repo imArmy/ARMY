@@ -155,4 +155,49 @@ for ($i = 0; $i -lt $overlayOld.Count; $i++) {
 }
 Set-Content -LiteralPath $overlayThemePath -Value $overlayTheme -Encoding UTF8
 
+
+# Replace the upstream overlay glyph with the ARMY purple helmet mark.
+$widgetsPath = Join-Path $root 'crates\\larp-overlay\\src\\widgets.rs'
+$widgets = Get-Content -LiteralPath $widgetsPath -Raw -Encoding UTF8
+$logoPattern = '(?ms)^pub fn logo\\(canvas: &mut Canvas, at: Point, size: f32\\) \\{.*?^\\}'
+$logoReplacement = @'
+pub fn logo(canvas: &mut Canvas, at: Point, size: f32) {
+    if !size.is_finite() || size <= 0.0 {
+        return;
+    }
+    let square = Rect::new(at.x, at.y, size, size);
+    let unit = size / 256.0;
+    let p = |x: f32, y: f32| Point::new(at.x + x * unit, at.y + y * unit);
+
+    canvas.rounded(square, size * 0.22, Rgb::hex(0x10091d));
+    canvas.outline(square, size * 0.22, (size * 0.02).max(0.7), Rgb::hex(0x8f4be5));
+    canvas.polygon(&[
+        p(43.0, 139.0), p(48.0, 107.0), p(63.0, 80.0), p(87.0, 61.0),
+        p(111.0, 51.0), p(128.0, 48.0), p(145.0, 51.0), p(169.0, 61.0),
+        p(193.0, 80.0), p(208.0, 107.0), p(213.0, 139.0),
+    ], Rgb::hex(0x9b55f5));
+    canvas.polygon(&[
+        p(57.0, 124.0), p(73.0, 86.0), p(104.0, 64.0), p(125.0, 57.0),
+        p(116.0, 112.0), p(84.0, 119.0),
+    ], Rgb::hex(0xb58aff));
+    canvas.polygon(&[
+        p(39.0, 139.0), p(82.0, 128.0), p(128.0, 124.0), p(174.0, 128.0),
+        p(217.0, 139.0), p(205.0, 166.0), p(51.0, 166.0),
+    ], Rgb::hex(0x1c1030));
+    canvas.line(&[p(48.0, 140.0), p(128.0, 126.0), p(208.0, 140.0)], (size * 0.025).max(0.8), Rgb::hex(0xd7b6ff));
+    canvas.polygon(&[
+        p(62.0, 168.0), p(194.0, 168.0), p(178.0, 215.0), p(78.0, 215.0),
+    ], Rgb::hex(0x090611));
+    canvas.polygon(&[
+        p(128.0, 70.0), p(137.0, 94.0), p(163.0, 97.0), p(143.0, 114.0),
+        p(149.0, 140.0), p(128.0, 126.0), p(107.0, 140.0), p(113.0, 114.0),
+        p(93.0, 97.0), p(119.0, 94.0),
+    ], Rgb::hex(0xf3e7ff));
+}
+'@
+$logoRegex = [regex]::new($logoPattern)
+$updatedWidgets = $logoRegex.Replace($widgets, $logoReplacement, 1)
+if ($updatedWidgets -eq $widgets) { throw 'Could not locate the upstream overlay logo function.' }
+Set-Content -LiteralPath $widgetsPath -Value $updatedWidgets -Encoding UTF8
+
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
