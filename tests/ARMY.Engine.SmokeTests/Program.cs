@@ -1074,6 +1074,69 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt32(initialRsp + 8) == 17,
             "32-bit memory ALU instructions did not write the expected guest memory value.");
     }),
+    ("Execute AMD64 indirect JMP through a guest register", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[] { 0x48, 0xB8 });
+        memory.Write(code + 2, BitConverter.GetBytes(code + 12));
+        memory.Write(code + 10, new byte[] { 0xFF, 0xE0, 0xC3 }); // JMP RAX; target RET
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 4);
+        Assert(result.Success && result.InstructionsExecuted == 3 &&
+               result.Context.Rip == GuestThreadContext.ReturnSentinel,
+            "Indirect JMP RAX did not reach the mapped guest return instruction.");
+    }),
+    ("Execute AMD64 indirect PUSH through a guest register", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0xB8, 0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, // MOV RAX, 0x12345678
+            0xFF, 0xF0,                                     // PUSH RAX (FF /6)
+            0x58,                                           // POP RAX
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 6);
+        Assert(result.Success && result.InstructionsExecuted == 4 &&
+               result.Context.Rax == 0x12345678UL &&
+               result.Context.Rsp == initialRsp + sizeof(ulong),
+            "Indirect PUSH/POP did not preserve the guest register and stack.");
+    }),
+    ("Execute AMD64 RET with an immediate stack adjustment", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[] { 0xC2, 0x08, 0x00 }); // RET 8
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 1);
+        Assert(result.Success && result.InstructionsExecuted == 1 &&
+               result.Context.Rsp == initialRsp + 16,
+            "RET imm16 did not pop the return address and apply the requested stack adjustment.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
