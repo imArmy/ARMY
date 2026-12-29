@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <dxgi1_6.h>
 #include <d3d12.h>
+#include <d3dcompiler.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -13,11 +14,13 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <utility>
 #include <vector>
 #include <cmath>
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3d12.lib")
+#pragma comment(lib, "d3dcompiler.lib")
 
 using Microsoft::WRL::ComPtr;
 
@@ -29,6 +32,9 @@ struct ArmyNativePendingGpuObjects
     ComPtr<ID3D12DescriptorHeap> rtvHeap;
     ComPtr<ID3D12Resource> uploadBuffer;
     ComPtr<ID3D12Resource> defaultBuffer;
+    ComPtr<ID3D12DescriptorHeap> shaderDescriptorHeap;
+    ComPtr<ID3D12RootSignature> rootSignature;
+    ComPtr<ID3D12PipelineState> pipelineState;
 };
 
 struct ArmyNativeContext
@@ -731,6 +737,255 @@ int32_t ArmyNative_CopyBufferAndReadback(
     D3D12_RANGE noWrite{ 0, 0 };
     readbackBuffer->Unmap(0, &noWrite);
 
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),
+        context->pendingGpuObjects.end());
+
+    if (!matches) return static_cast<int32_t>(E_FAIL);
+    *checksum = hash;
+    return 0;
+}
+
+
+int32_t ArmyNative_RunComputeShaderAndReadback(
+    ArmyNativeContext* context,
+    uint32_t elementCount,
+    uint32_t timeoutMs,
+    uint64_t* checksum)
+{
+    constexpr uint32_t MaxElements = 1024u * 1024u;
+    if (!context || !checksum || elementCount == 0 || elementCount > MaxElements || (elementCount % 64u) != 0)
+        return static_cast<int32_t>(E_INVALIDARG);
+    *checksum = 0;
+
+    std::lock_guard<std::mutex> guard(context->submissionMutex);
+    const uint64_t previouslyCompleted = context->fence->GetCompletedValue();
+    if (previouslyCompleted == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [previouslyCompleted](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= previouslyCompleted; }),
+        context->pendingGpuObjects.end());
+
+    static constexpr char shaderSource[] = R"(
+RWStructuredBuffer<uint> Output : register(u0);
+[numthreads(64, 1, 1)]
+void main(uint3 dispatchThreadID : SV_DispatchThreadID)
+{
+    uint index = dispatchThreadID.x;
+    Output[index] = index * 3u + 7u;
+}
+)";
+
+    ComPtr<ID3DBlob> shader;
+    ComPtr<ID3DBlob> compilerErrors;
+    HRESULT hr = D3DCompile(
+        shaderSource, sizeof(shaderSource) - 1, "ArmyNativeCompute.hlsl",
+        nullptr, nullptr, "main", "cs_5_1",
+        D3DCOMPILE_ENABLE_STRICTNESS, 0, &shader, &compilerErrors);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_DESCRIPTOR_RANGE descriptorRange{};
+    descriptorRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+    descriptorRange.NumDescriptors = 1;
+    descriptorRange.BaseShaderRegister = 0;
+    descriptorRange.RegisterSpace = 0;
+    descriptorRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+    D3D12_ROOT_PARAMETER rootParameter{};
+    rootParameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameter.DescriptorTable.NumDescriptorRanges = 1;
+    rootParameter.DescriptorTable.pDescriptorRanges = &descriptorRange;
+    rootParameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+    D3D12_ROOT_SIGNATURE_DESC rootDescription{};
+    rootDescription.NumParameters = 1;
+    rootDescription.pParameters = &rootParameter;
+    rootDescription.NumStaticSamplers = 0;
+    rootDescription.pStaticSamplers = nullptr;
+    rootDescription.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+    ComPtr<ID3DBlob> serializedRoot;
+    ComPtr<ID3DBlob> rootErrors;
+    hr = D3D12SerializeRootSignature(
+        &rootDescription, D3D_ROOT_SIGNATURE_VERSION_1, &serializedRoot, &rootErrors);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    ComPtr<ID3D12RootSignature> rootSignature;
+    hr = context->device->CreateRootSignature(
+        0, serializedRoot->GetBufferPointer(), serializedRoot->GetBufferSize(),
+        IID_PPV_ARGS(&rootSignature));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_COMPUTE_PIPELINE_STATE_DESC pipelineDescription{};
+    pipelineDescription.pRootSignature = rootSignature.Get();
+    pipelineDescription.CS.pShaderBytecode = shader->GetBufferPointer();
+    pipelineDescription.CS.BytecodeLength = shader->GetBufferSize();
+    pipelineDescription.NodeMask = 0;
+    pipelineDescription.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
+
+    ComPtr<ID3D12PipelineState> pipelineState;
+    hr = context->device->CreateComputePipelineState(&pipelineDescription, IID_PPV_ARGS(&pipelineState));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_DESCRIPTOR_HEAP_DESC descriptorHeapDescription{};
+    descriptorHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    descriptorHeapDescription.NumDescriptors = 1;
+    descriptorHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    descriptorHeapDescription.NodeMask = 0;
+
+    ComPtr<ID3D12DescriptorHeap> descriptorHeap;
+    hr = context->device->CreateDescriptorHeap(&descriptorHeapDescription, IID_PPV_ARGS(&descriptorHeap));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    const uint64_t bufferBytes = static_cast<uint64_t>(elementCount) * sizeof(uint32_t);
+    D3D12_RESOURCE_DESC gpuDescription{};
+    gpuDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    gpuDescription.Width = bufferBytes;
+    gpuDescription.Height = 1;
+    gpuDescription.DepthOrArraySize = 1;
+    gpuDescription.MipLevels = 1;
+    gpuDescription.Format = DXGI_FORMAT_UNKNOWN;
+    gpuDescription.SampleDesc.Count = 1;
+    gpuDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    gpuDescription.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+
+    D3D12_HEAP_PROPERTIES defaultHeap{};
+    defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    defaultHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    defaultHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    defaultHeap.CreationNodeMask = 1;
+    defaultHeap.VisibleNodeMask = 1;
+
+    ComPtr<ID3D12Resource> gpuBuffer;
+    hr = context->device->CreateCommittedResource(
+        &defaultHeap, D3D12_HEAP_FLAG_NONE, &gpuDescription,
+        D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr, IID_PPV_ARGS(&gpuBuffer));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uavDescription{};
+    uavDescription.Format = DXGI_FORMAT_UNKNOWN;
+    uavDescription.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+    uavDescription.Buffer.FirstElement = 0;
+    uavDescription.Buffer.NumElements = elementCount;
+    uavDescription.Buffer.StructureByteStride = sizeof(uint32_t);
+    uavDescription.Buffer.CounterOffsetInBytes = 0;
+    uavDescription.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_NONE;
+    context->device->CreateUnorderedAccessView(
+        gpuBuffer.Get(), nullptr, &uavDescription, descriptorHeap->GetCPUDescriptorHandleForHeapStart());
+
+    D3D12_RESOURCE_DESC readbackDescription = gpuDescription;
+    readbackDescription.Flags = D3D12_RESOURCE_FLAG_NONE;
+    D3D12_HEAP_PROPERTIES readbackHeap{};
+    readbackHeap.Type = D3D12_HEAP_TYPE_READBACK;
+    readbackHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    readbackHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    readbackHeap.CreationNodeMask = 1;
+    readbackHeap.VisibleNodeMask = 1;
+
+    ComPtr<ID3D12Resource> readbackBuffer;
+    hr = context->device->CreateCommittedResource(
+        &readbackHeap, D3D12_HEAP_FLAG_NONE, &readbackDescription,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readbackBuffer));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    hr = context->allocator->Reset();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    hr = context->commandList->Reset(context->allocator.Get(), pipelineState.Get());
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    context->commandList->SetComputeRootSignature(rootSignature.Get());
+    ID3D12DescriptorHeap* descriptorHeaps[] = { descriptorHeap.Get() };
+    context->commandList->SetDescriptorHeaps(1, descriptorHeaps);
+    context->commandList->SetComputeRootDescriptorTable(
+        0, descriptorHeap->GetGPUDescriptorHandleForHeapStart());
+    context->commandList->Dispatch(elementCount / 64u, 1, 1);
+
+    D3D12_RESOURCE_BARRIER uavBarrier{};
+    uavBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+    uavBarrier.UAV.pResource = gpuBuffer.Get();
+    context->commandList->ResourceBarrier(1, &uavBarrier);
+
+    D3D12_RESOURCE_BARRIER transition{};
+    transition.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    transition.Transition.pResource = gpuBuffer.Get();
+    transition.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    transition.Transition.StateBefore = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    transition.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    context->commandList->ResourceBarrier(1, &transition);
+    context->commandList->CopyBufferRegion(readbackBuffer.Get(), 0, gpuBuffer.Get(), 0, bufferBytes);
+
+    hr = context->commandList->Close();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    ID3D12CommandList* commandLists[] = { context->commandList.Get() };
+    context->queue->ExecuteCommandLists(1, commandLists);
+
+    const uint64_t fenceValue = context->nextFenceValue++;
+    hr = context->queue->Signal(context->fence.Get(), fenceValue);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    try
+    {
+        ArmyNativePendingGpuObjects pending{};
+        pending.fenceValue = fenceValue;
+        pending.readback = readbackBuffer;
+        pending.defaultBuffer = gpuBuffer;
+        pending.shaderDescriptorHeap = descriptorHeap;
+        pending.rootSignature = rootSignature;
+        pending.pipelineState = pipelineState;
+        context->pendingGpuObjects.push_back(std::move(pending));
+    }
+    catch (...)
+    {
+        if (SUCCEEDED(context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+        return static_cast<int32_t>(E_OUTOFMEMORY);
+    }
+
+    if (context->fence->GetCompletedValue() < fenceValue)
+    {
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
+        if (FAILED(hr)) return static_cast<int32_t>(hr);
+        const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
+        if (waitResult == WAIT_TIMEOUT)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+        if (waitResult != WAIT_OBJECT_0)
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
+    }
+
+    const uint64_t completed = context->fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+
+    D3D12_RANGE readRange{ 0, static_cast<SIZE_T>(bufferBytes) };
+    void* mapped = nullptr;
+    hr = readbackBuffer->Map(0, &readRange, &mapped);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    const auto* actual = static_cast<const uint8_t*>(mapped);
+    uint64_t hash = 14695981039346656037ull;
+    bool matches = true;
+    for (uint32_t index = 0; index < elementCount; ++index)
+    {
+        uint32_t value = 0;
+        std::memcpy(&value, actual + static_cast<size_t>(index) * sizeof(uint32_t), sizeof(value));
+        const uint32_t expected = index * 3u + 7u;
+        if (value != expected) matches = false;
+    }
+    for (uint64_t index = 0; index < bufferBytes; ++index)
+    {
+        hash ^= actual[index];
+        hash *= 1099511628211ull;
+    }
+
+    D3D12_RANGE noWrite{ 0, 0 };
+    readbackBuffer->Unmap(0, &noWrite);
     context->pendingGpuObjects.erase(
         std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
             [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),

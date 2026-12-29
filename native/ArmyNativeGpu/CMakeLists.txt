@@ -4,7 +4,7 @@ project(ArmyNativeGpu LANGUAGES CXX)
 add_library(ArmyNativeGpu SHARED ArmyNativeGpu.cpp ArmyNativeGpu.h)
 target_compile_features(ArmyNativeGpu PRIVATE cxx_std_17)
 target_compile_definitions(ArmyNativeGpu PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(ArmyNativeGpu PRIVATE d3d12 dxgi)
+target_link_libraries(ArmyNativeGpu PRIVATE d3d12 dxgi d3dcompiler)
 set_target_properties(ArmyNativeGpu PROPERTIES
     OUTPUT_NAME "ArmyNativeGpu"
     CXX_VISIBILITY_PRESET hidden

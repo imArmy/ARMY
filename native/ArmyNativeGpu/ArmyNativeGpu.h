@@ -54,3 +54,12 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_CopyBufferAndReadback(
     uint64_t sizeBytes,
     uint32_t timeoutMs,
     uint64_t* checksum);
+
+// Compiles and dispatches ARMY's built-in deterministic compute shader.
+// The shader writes (elementIndex * 3 + 7) into a UAV buffer; the function
+// copies the result to READBACK memory, verifies every value and returns FNV-1a.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_RunComputeShaderAndReadback(
+    ArmyNativeContext* context,
+    uint32_t elementCount,
+    uint32_t timeoutMs,
+    uint64_t* checksum);
