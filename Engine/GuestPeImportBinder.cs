@@ -5,12 +5,31 @@ public sealed record GuestPeImportBindResult(
     int BoundCount,
     IReadOnlyList<string> Errors);
 
+public sealed record GuestPeImportPipelineResult(
+    bool Success,
+    int InspectedImportCount,
+    int BoundCount,
+    IReadOnlyList<string> Errors);
+
 /// <summary>
 /// Writes a fully resolved AMD64 IAT into an already mapped guest image.
 /// Only ARMY-registered guest exports are accepted; host DLL loading is never used.
 /// </summary>
 public sealed class GuestPeImportBinder
 {
+    public GuestPeImportPipelineResult InspectAndBind(
+        ReadOnlyMemory<byte> peFile,
+        GuestAddressSpace memory,
+        ulong imageBase,
+        GuestImportResolver resolver)
+    {
+        var inspection = new GuestPeImportInspector().Inspect(peFile);
+        if (!inspection.Success)
+            return new(false, 0, 0, inspection.Errors);
+        var binding = Bind(memory, imageBase, inspection.Imports, resolver);
+        return new(binding.Success, inspection.Imports.Count, binding.BoundCount, binding.Errors);
+    }
+
     public GuestPeImportBindResult Bind(
         GuestAddressSpace memory,
         ulong imageBase,
