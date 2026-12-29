@@ -1340,7 +1340,7 @@ public partial class MainWindow : Window
         SetNavigationSelection(SettingsNavButton, view == "settings");
     }
 
-    private void SetNavigationSelection(Button button, bool selected)
+    private void SetNavigationSelection(System.Windows.Controls.Button button, bool selected)
     {
         button.Background = selected
             ? (System.Windows.Media.Brush)FindResource("AccentSoft")
