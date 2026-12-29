@@ -629,29 +629,15 @@ $fontMatch = [regex]::Match($overlayText, $fontPattern)
 if (-not $fontMatch.Success) { throw 'Could not locate the overlay CJK font declaration.' }
 $overlayText = $overlayText.Insert($fontMatch.Index + $fontMatch.Length, [Environment]::NewLine + $newCjkFont.Trim())
 $nl = [Environment]::NewLine
-$oldPenFields = @'
-    cjk: &'static FontRef<'static>,
-    unit:
-'@
-$newPenFields = @'
-    cjk: &'static FontRef<'static>,
-    cyrillic: &'static FontRef<'static>,
-    unit:
-'@
-if (-not $overlayText.Contains($oldPenFields)) { throw 'Could not locate overlay font fields.' }
-$overlayText = $overlayText.Replace($oldPenFields, $newPenFields)
+# Add the Cyrillic fallback face without relying on a partial field declaration.
+$fontNewline = [Environment]::NewLine
+$penFieldOld = "    cjk: &'static FontRef<'static>,"
+if (-not $overlayText.Contains($penFieldOld)) { throw 'Could not locate overlay CJK font field.' }
+$overlayText = $overlayText.Replace($penFieldOld, $penFieldOld + $fontNewline + "    cyrillic: &'static FontRef<'static>,")
 $overlayText = $overlayText.Replace("    previous: Option<(bool, GlyphId)>,", "    previous: Option<(u8, GlyphId)>,")
-$oldPenInit = @'
-            cjk: cjk_font(),
-            unit:
-'@
-$newPenInit = @'
-            cjk: cjk_font(),
-            cyrillic: cyrillic_font(),
-            unit:
-'@
-if (-not $overlayText.Contains($oldPenInit)) { throw 'Could not locate overlay font initializer.' }
-$overlayText = $overlayText.Replace($oldPenInit, $newPenInit)
+$penInitOld = '            cjk: cjk_font(),'
+if (-not $overlayText.Contains($penInitOld)) { throw 'Could not locate overlay CJK font initializer.' }
+$overlayText = $overlayText.Replace($penInitOld, $penInitOld + $fontNewline + '            cyrillic: cyrillic_font(),')
 $oldPush = @'
     fn push(&mut self, c: char) -> (GlyphId, bool, f32) {
         // Outfit first; CJK ideographs and full-width punctuation fall back to
