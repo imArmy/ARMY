@@ -121,7 +121,7 @@ public sealed class XboxPackageLayoutInspector
         }
 
         if (xvd is not null && xvdHeader?.IsRecognized == true)
-            warnings.Add("gameos.xvd header metadata was read, but its payload was not decrypted, mounted, or decoded; internal files remain unknown.");
+            warnings.Add("gameos.xvd header metadata was read, but its payload was not decrypted or mounted; internal files remain unknown.");
         else if (xvd is not null)
             warnings.Add("gameos.xvd was detected, but its XVD header could not be recognized; internal files remain unknown.");
         if (applications.Any(a => !string.IsNullOrWhiteSpace(a.Executable)))
