@@ -415,6 +415,13 @@ public partial class MainWindow : Window
 
         ShaderStatusText.Text = "Устанавливаем проверяемые графические компоненты (DirectX 12, шейдеры и DLSS)…";
         GameStatusText.Text = "Настраиваем графические компоненты среды. Это может занять несколько минут…";
+        // Invoke the script through a parsed PowerShell command so -Components
+        // is a real string[] rather than one comma-containing -File argument.
+        static string QuotePowerShell(string value) => "'" + value.Replace("'", "''") + "'";
+        var components = "@('D3D12','DLSS','Streamline','MFG','FSR','XeSS','SDL3')";
+        var command = "& " + QuotePowerShell(script) + " -Components " + components +
+            " -Destination " + QuotePowerShell(runtimeDirectory);
+        var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
         var startInfo = new ProcessStartInfo("powershell.exe")
         {
             WorkingDirectory = runtimeDirectory,
@@ -427,15 +434,8 @@ public partial class MainWindow : Window
         startInfo.ArgumentList.Add("-NonInteractive");
         startInfo.ArgumentList.Add("-ExecutionPolicy");
         startInfo.ArgumentList.Add("Bypass");
-        startInfo.ArgumentList.Add("-File");
-        startInfo.ArgumentList.Add(script);
-        startInfo.ArgumentList.Add("-Components");
-        // PowerShell -File binds -Components as one comma-separated value.
-        // Passing each component as a separate argument makes the remaining
-        // names (for example "DLSS") look like unexpected positional arguments.
-        startInfo.ArgumentList.Add("D3D12,DLSS,Streamline,MFG,FSR,XeSS,SDL3");
-        startInfo.ArgumentList.Add("-Destination");
-        startInfo.ArgumentList.Add(runtimeDirectory);
+        startInfo.ArgumentList.Add("-EncodedCommand");
+        startInfo.ArgumentList.Add(encodedCommand);
 
         using var process = new Process { StartInfo = startInfo };
         if (!process.Start()) throw new InvalidOperationException("Не удалось запустить официальный установщик графических компонентов.");
