@@ -26,6 +26,10 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. The parser must not be treated as an Xbox command processor.
 
+### Каталог PM4 opcode (экспериментально)
+
+Парсер дополнительно помечает небольшой набор распространённых AMD PM4 opcode (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER и синхронизацию). Неизвестные opcode остаются неизвестными; каталог не декодирует payload и не утверждает совместимость с конкретной Xbox-прошивкой или поколением GPU. Для Type-2 проверяются зарезервированные биты заголовка.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -79,6 +83,10 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, including payload-length and stream-size checks and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. This is not an Xbox command processor.
+
+### PM4 opcode catalog (experimental)
+
+The parser annotates a small set of common AMD PM4 opcode IDs (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER and synchronization). Unknown opcode IDs remain unclassified; this catalog does not decode payloads or claim compatibility with a specific Xbox firmware or GPU generation. Type-2 reserved header bits are validated.
 
 ### Current backend boundary
 
