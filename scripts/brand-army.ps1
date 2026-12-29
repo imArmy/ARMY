@@ -547,6 +547,14 @@ $platformMetadata = Get-Content -LiteralPath $platformMetadataPath -Raw -Encodin
 $platformMetadata = $platformMetadata.Replace('vodka-continued-win64.zip', 'ARMY-Windows-x64.zip')
 Set-Content -LiteralPath $platformMetadataPath -Value $platformMetadata -Encoding UTF8
 
+
+$nativeReadmePath = Join-Path $root 'native\README.md'
+$nativeReadmeText = Get-Content -LiteralPath $nativeReadmePath -Raw -Encoding UTF8
+$nativeReadmeText = $nativeReadmeText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+$nativeReadmeText = $nativeReadmeText.Replace('vodka-native.exe', 'ARMY-NATIVE-FPS.exe')
+$nativeReadmeText = $nativeReadmeText.Replace('VODKA', 'ARMY')
+Set-Content -LiteralPath $nativeReadmePath -Value $nativeReadmeText -Encoding UTF8
+
 Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
 
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
