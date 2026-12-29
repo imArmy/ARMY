@@ -492,6 +492,12 @@ function Replace-RequiredText([string]$Path, [string]$Old, [string]$New) {
     Set-Content -LiteralPath $Path -Value $content -Encoding UTF8
 }
 
+$tauriConfigPath = Join-Path $root 'launcher\src-tauri\tauri.conf.json'
+$tauriConfigText = Get-Content -LiteralPath $tauriConfigPath -Raw -Encoding UTF8
+$tauriConfigText = $tauriConfigText.Replace('"productName": "Vodka Continued"', '"productName": "ARMY"')
+$tauriConfigText = $tauriConfigText.Replace('"title": "Vodka Continued"', '"title": "ARMY"')
+$tauriConfigText = $tauriConfigText.Replace('"publisher": "Vodka Continued"', '"publisher": "ARMY"')
+Set-Content -LiteralPath $tauriConfigPath -Value $tauriConfigText -Encoding UTF8
 $pathsSource = Join-Path $root 'launcher\src-tauri\src\platform\windows\paths.rs'
 Replace-RequiredText $pathsSource 'vodka-continued.exe' 'ARMY-CORE.exe'
 
