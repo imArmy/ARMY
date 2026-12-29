@@ -2,6 +2,41 @@ using ARMY.Engine;
 
 var checks = new List<(string Name, Action Run)>
 {
+    ("Inspect and bind a PE import table end-to-end", () =>
+    {
+        const ulong imageBase = 0x0000000140000000;
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1120u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320);
+        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x328);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x330);
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x350);
+        System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
+
+        var memory = new GuestAddressSpace();
+        var iat = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "mapped-image-data", imageBase + 0x1000);
+        memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.dll", new[]
+        {
+            new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000),
+            new GuestExport("OrdinalSeven", 7, 0x0000000200007000)
+        });
+
+        var result = new GuestPeImportBinder().InspectAndBind(bytes, memory, imageBase, resolver);
+        Assert(result.Success && result.InspectedImportCount == 2 && result.BoundCount == 2,
+            "The complete PE import inspection and binding pipeline should succeed.");
+        Assert(memory.ReadUInt64(iat + 0x160) == 0x0000000200001000 &&
+               memory.ReadUInt64(iat + 0x168) == 0x0000000200007000,
+            "The integrated import pipeline wrote incorrect IAT targets.");
+    }),
+
     ("Bind PE IAT slots only to registered ARMY guest services", () =>
     {
         const ulong imageBase = 0x0000000140000000;
