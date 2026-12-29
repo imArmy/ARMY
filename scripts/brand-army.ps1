@@ -390,11 +390,11 @@ if ($profileStart -lt 0 -or $profileMarker -lt 0 -or $profileEnd -lt $profileSta
 $armyProfiles = @'
 const profiles = [
   { id: 'vram-4', label: '4 GB VRAM', mode: 'ultra performance', draw: '50%', density: '40%', texture: '2 levels down',
-    hint: 'Lowest VRAM use. Reduced texture detail, draw distance and crowd density.' },
-  { id: 'vram-6', label: '6 GB VRAM', mode: 'performance', draw: '65%', density: '50%', texture: '1 level down',
-    hint: 'Lightweight profile for 6 GB graphics cards.' },
-  { id: 'vram-8', label: '8 GB VRAM', mode: 'balanced', draw: '80%', density: '70%', texture: 'full',
-    hint: 'Balanced image quality and memory use for 8 GB graphics cards.' },
+    hint: 'Emergency low-memory profile: one-third internal resolution and reduced texture residency.' },
+  { id: 'vram-6', label: '6 GB VRAM', mode: 'ultra performance', draw: '50%', density: '50%', texture: '2 levels down',
+    hint: 'Low-memory profile: prioritize frame-time stability and avoid texture streaming spikes.' },
+  { id: 'vram-8', label: '8 GB VRAM', mode: 'performance', draw: '70%', density: '50%', texture: '1 level down',
+    hint: '30 FPS target profile for 8 GB GPUs: DLSS/FSR Performance, reduced texture pressure and crowd load.' },
   { id: 'vram-12', label: '12+ GB VRAM', mode: 'quality', draw: '100%', density: '100%', texture: 'full',
     hint: 'Higher visual quality for graphics cards with at least 12 GB VRAM.' },
 ]
