@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -23,9 +25,7 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
         {
             var found = FindGameExecutable(_settings.GameDirectory);
-            GameStatusText.Text = found is null
-                ? "Папка сохранена. Не удалось автоматически распознать исполняемый файл игры."
-                : "Игра обнаружена: " + Path.GetFileName(found);
+            GameStatusText.Text = found is null ? "Папка сохранена. Ожидается подключение поддерживаемой среды запуска." : "Обнаружена среда: " + Path.GetFileName(found);
         }
         WriteLog("ARMY started.");
         _ = RefreshSystemRecommendationsAsync();
@@ -34,24 +34,29 @@ public partial class MainWindow : Window
     private async Task RefreshSystemRecommendationsAsync()
     {
         RecommendationTitleText.Text = "Анализируем компьютер…";
-        RecommendationDetailsText.Text = "Считываем характеристики системы. Это может занять несколько секунд.";
+        RecommendationDetailsText.Text = "Считываем характеристики системы.";
+        SettingsRecommendationTitleText.Text = "Анализируем компьютер…";
+        SettingsRecommendationDetailsText.Text = "Получаем сведения об оборудовании.";
         try
         {
-            var width = (int)Math.Round(SystemParameters.PrimaryScreenWidth);
-            var height = (int)Math.Round(SystemParameters.PrimaryScreenHeight);
-            var snapshot = await Task.Run(() => ReadSystemSnapshot(width, height));
+            var bounds = Forms.Screen.PrimaryScreen?.Bounds;
+            var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
             SystemRamText.Text = snapshot.Ram;
             SystemDisplayText.Text = snapshot.Display;
             RecommendationTitleText.Text = snapshot.Profile;
-            RecommendationDetailsText.Text = snapshot.Advice;
-            WriteLog("System analysis completed: " + snapshot.Profile);
+            RecommendationDetailsText.Text = snapshot.ShortAdvice;
+            SettingsRecommendationTitleText.Text = snapshot.Profile;
+            SettingsRecommendationDetailsText.Text = snapshot.Advice;
+            WriteLog("System analysis completed: " + snapshot.Profile + "; GPU=" + snapshot.Gpu);
         }
         catch (Exception ex)
         {
-            RecommendationTitleText.Text = "Не удалось завершить анализ";
-            RecommendationDetailsText.Text = "Проверь доступ к системной информации Windows и нажми «Повторить анализ». " + ex.Message;
+            RecommendationTitleText.Text = "Анализ не завершён";
+            RecommendationDetailsText.Text = "Не удалось получить часть данных. Повтори анализ в настройках.";
+            SettingsRecommendationTitleText.Text = "Не удалось завершить анализ";
+            SettingsRecommendationDetailsText.Text = ex.Message;
             WriteLog("System analysis failed: " + ex);
         }
     }
@@ -59,102 +64,193 @@ public partial class MainWindow : Window
     private static SystemSnapshot ReadSystemSnapshot(int displayWidth, int displayHeight)
     {
         string cpu = "Не удалось определить";
-        string gpu = "Не удалось определить";
-        int cores = 0;
+        int cores = Environment.ProcessorCount;
         double ramGb = 0;
+        string gpuName = "Не удалось определить";
         double vramGb = 0;
+        bool vramKnown = false;
 
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT Name, NumberOfCores FROM Win32_Processor");
             foreach (ManagementObject item in searcher.Get())
             {
-                cpu = Convert.ToString(item["Name"])?.Trim() ?? cpu;
-                cores += Convert.ToInt32(item["NumberOfCores"] ?? 0);
+                var name = Convert.ToString(item["Name"])?.Trim();
+                if (!string.IsNullOrWhiteSpace(name)) cpu = name;
+                var physical = Convert.ToInt32(item["NumberOfCores"] ?? 0);
+                if (physical > 0) cores = physical;
+                break;
             }
         }
         catch { }
 
+        // DXGI returns a 64-bit dedicated-memory value. WMI AdapterRAM is 32-bit
+        // and can report a false 4 GB for cards with larger VRAM.
         try
         {
-            using var searcher = new ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController");
-            foreach (ManagementObject item in searcher.Get())
+            var adapter = ReadBestDxgiAdapter();
+            if (adapter is not null)
             {
-                var name = Convert.ToString(item["Name"])?.Trim();
-                if (!string.IsNullOrWhiteSpace(name) && gpu == "Не удалось определить") gpu = name;
-                try
+                gpuName = adapter.Value.Name;
+                if (adapter.Value.DedicatedBytes > 0)
                 {
-                    var bytes = Convert.ToUInt64(item["AdapterRAM"] ?? 0);
-                    var current = bytes / 1024d / 1024d / 1024d;
-                    if (current > vramGb && current < 256) vramGb = current;
+                    vramGb = adapter.Value.DedicatedBytes / 1024d / 1024d / 1024d;
+                    vramKnown = true;
                 }
-                catch { }
             }
         }
-        catch { }
+        catch (Exception ex) { WriteStaticLog("DXGI adapter enumeration failed: " + ex.Message); }
 
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
             foreach (ManagementObject item in searcher.Get())
             {
-                ramGb = Convert.ToDouble(item["TotalPhysicalMemory"] ?? 0) / 1024d / 1024d / 1024d;
+                var bytes = Convert.ToUInt64(item["TotalPhysicalMemory"] ?? 0UL);
+                if (bytes > 0) ramGb = bytes / 1024d / 1024d / 1024d;
                 break;
             }
         }
         catch { }
 
         var display = displayWidth > 0 && displayHeight > 0 ? $"{displayWidth} × {displayHeight}" : "Не удалось определить";
-        var ramText = ramGb > 0 ? $"{ramGb:0} ГБ" : "Не удалось определить";
-        var gpuText = vramGb >= 1 ? $"{gpu} · около {vramGb:0} ГБ видеопамяти" : gpu + " · объём видеопамяти не определён";
+        var ramText = ramGb > 0 ? $"{ramGb:0.0} ГБ" : "Не удалось определить";
+        var gpuText = vramKnown ? $"{gpuName} · {vramGb:0.0} ГБ выделенной VRAM" : $"{gpuName} · объём выделенной VRAM не определён";
 
         string profile;
         string advice;
-        if ((ramGb > 0 && ramGb < 12) || (vramGb > 0 && vramGb < 6))
+        if ((ramGb > 0 && ramGb < 12) || (vramKnown && vramGb < 6))
         {
             profile = "Профиль: производительность";
-            advice = "Начни с 1080p или ниже, низких/средних пресетов, отключённой трассировки лучей и масштабирования Balanced/Performance. Повышай качество по одному параметру, контролируя плавность и использование видеопамяти.";
+            advice = "Начни с 1080p, низких или средних настроек, отключённой трассировки лучей и DLSS/FSR Balanced. Повышай качество постепенно, следя за загрузкой GPU и VRAM.";
         }
-        else if (ramGb >= 32 && vramGb >= 12 && cores >= 8)
+        else if (ramGb >= 32 && vramKnown && vramGb >= 12 && cores >= 8)
         {
             profile = "Профиль: высокое качество";
-            advice = "Система имеет хороший запас по памяти и числу ядер. Для требовательных игр можно начать с 1440p и высокого пресета; трассировку лучей включать постепенно и проверять производительность.";
+            advice = "Есть хороший запас по ОЗУ, видеопамяти и ядрам. Для поддерживаемых игр начни с 1440p и высокого пресета; трассировку лучей проверяй постепенно.";
+        }
+        else if (ramGb > 0 && vramKnown)
+        {
+            profile = "Профиль: сбалансированный";
+            advice = vramGb <= 8
+                ? "Отправная точка: 1080p, средние настройки, текстуры под фактический расход VRAM, RT выключен. При необходимости используй DLSS/FSR Quality или Balanced."
+                : "Отправная точка: 1080p или 1440p, средне-высокие настройки, RT включать после проверки плавности. При необходимости используй DLSS/FSR Quality.";
         }
         else
         {
-            profile = "Профиль: сбалансированный";
-            advice = vramGb > 0 && vramGb <= 8
-                ? "Рекомендуемая отправная точка для требовательных игр: 1080p, средние настройки, текстуры средние или высокие по фактическому расходу VRAM, трассировка лучей выключена, DLSS/FSR в режиме Quality или Balanced при необходимости."
-                : "Рекомендуемая отправная точка для требовательных игр: 1080p, средне-высокие настройки, трассировка лучей выключена до проверки FPS. Если игра поддерживает DLSS/FSR, начни с Quality и сравни плавность.";
+            profile = "Профиль: предварительный";
+            advice = "Часть характеристик не удалось достоверно определить. ARMY не будет угадывать объём видеопамяти: проверь драйвер видеокарты и повтори анализ. Пока используй средние настройки.";
         }
 
-        if (ramGb > 0 && ramGb < 16)
-            advice += " Оперативная память ограничена: закрой тяжёлые фоновые приложения перед запуском.";
-        else if (ramGb >= 16 && ramGb < 24)
-            advice += " Для стабильности оставь запас оперативной памяти и не запускай много тяжёлых приложений одновременно.";
+        if (ramGb > 0 && ramGb < 16) advice += " ОЗУ немного: закрой тяжёлые фоновые приложения перед запуском.";
+        else if (ramGb >= 16 && ramGb < 24) advice += " Оставляй запас оперативной памяти для игры и фоновых задач.";
 
-        advice += Environment.NewLine + Environment.NewLine
-            + "Это общая оценка железа, а не проверенный профиль GTA VI: официальные PC-настройки и фактическую совместимость ARMY пока не подтверждает. Рекомендации не меняют настройки Windows или игры автоматически.";
-        return new SystemSnapshot(cpu, gpuText, ramText, display, profile, advice);
+        var shortAdvice = advice.Length > 210 ? advice[..207] + "…" : advice;
+        advice += Environment.NewLine + Environment.NewLine + "Это общая оценка оборудования, а не подтверждённый профиль GTA VI. ARMY пока не меняет параметры Windows или игры автоматически.";
+        return new SystemSnapshot(cpu, gpuText, ramText, display, profile, shortAdvice, advice);
     }
 
-    private sealed record SystemSnapshot(string Cpu, string Gpu, string Ram, string Display, string Profile, string Advice);
+    private static AdapterInfo? ReadBestDxgiAdapter()
+    {
+        IDXGIFactory1? factory = null;
+        AdapterInfo? best = null;
+        try
+        {
+            var iid = typeof(IDXGIFactory1).GUID;
+            var hr = CreateDXGIFactory1(ref iid, out factory);
+            if (hr < 0 || factory is null) Marshal.ThrowExceptionForHR(hr);
+            for (uint index = 0; index < 32; index++)
+            {
+                IDXGIAdapter1? adapter = null;
+                try
+                {
+                    hr = factory.EnumAdapters1(index, out adapter);
+                    if (hr == unchecked((int)0x887A0002)) break;
+                    if (hr < 0 || adapter is null) continue;
+                    hr = adapter.GetDesc1(out var desc);
+                    if (hr < 0 || (desc.Flags & 2) != 0) continue;
+                    var name = (desc.Description ?? string.Empty).Trim('\0', ' ');
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    var bytes = desc.DedicatedVideoMemory.ToUInt64();
+                    if (best is null || bytes > best.Value.DedicatedBytes) best = new AdapterInfo(name, bytes);
+                }
+                finally { if (adapter is not null && Marshal.IsComObject(adapter)) Marshal.ReleaseComObject(adapter); }
+            }
+        }
+        finally { if (factory is not null && Marshal.IsComObject(factory)) Marshal.ReleaseComObject(factory); }
+        return best;
+    }
+
+    private readonly record struct AdapterInfo(string Name, ulong DedicatedBytes);
+    private sealed record SystemSnapshot(string Cpu, string Gpu, string Ram, string Display, string Profile, string ShortAdvice, string Advice);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DXGI_ADAPTER_DESC1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint VendorId;
+        public uint DeviceId;
+        public uint SubSysId;
+        public uint Revision;
+        public UIntPtr DedicatedVideoMemory;
+        public UIntPtr DedicatedSystemMemory;
+        public UIntPtr SharedSystemMemory;
+        public long AdapterLuid;
+        public uint Flags;
+    }
+
+    [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDXGIFactory1
+    {
+        [PreserveSig] int SetPrivateData(ref Guid name, uint size, IntPtr data);
+        [PreserveSig] int SetPrivateDataInterface(ref Guid name, IntPtr unknown);
+        [PreserveSig] int GetPrivateData(ref Guid name, ref uint size, IntPtr data);
+        [PreserveSig] int GetParent(ref Guid riid, out IntPtr parent);
+        [PreserveSig] int EnumAdapters(uint index, out IntPtr adapter);
+        [PreserveSig] int MakeWindowAssociation(IntPtr window, uint flags);
+        [PreserveSig] int GetWindowAssociation(out IntPtr window);
+        [PreserveSig] int CreateSwapChain(IntPtr device, IntPtr desc, out IntPtr swapChain);
+        [PreserveSig] int CreateSoftwareAdapter(IntPtr module, out IntPtr adapter);
+        [PreserveSig] int EnumAdapters1(uint index, out IDXGIAdapter1 adapter);
+        [PreserveSig] int IsCurrent();
+    }
+
+    [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDXGIAdapter1
+    {
+        [PreserveSig] int SetPrivateData(ref Guid name, uint size, IntPtr data);
+        [PreserveSig] int SetPrivateDataInterface(ref Guid name, IntPtr unknown);
+        [PreserveSig] int GetPrivateData(ref Guid name, ref uint size, IntPtr data);
+        [PreserveSig] int GetParent(ref Guid riid, out IntPtr parent);
+        [PreserveSig] int EnumOutputs(uint index, out IntPtr output);
+        [PreserveSig] int GetDesc(out IntPtr desc);
+        [PreserveSig] int CheckInterfaceSupport(ref Guid interfaceName, out long version);
+        [PreserveSig] int GetDesc1(out DXGI_ADAPTER_DESC1 desc);
+    }
+
+    [DllImport("dxgi.dll", ExactSpelling = true)]
+    private static extern int CreateDXGIFactory1(ref Guid riid, out IDXGIFactory1 factory);
+
+    private static void WriteStaticLog(string message)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY", "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "army.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
 
     private void LoadSettings()
     {
         try
         {
             Directory.CreateDirectory(_dataDirectory);
-            if (File.Exists(SettingsFile))
-                _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFile)) ?? new();
-            // Migrate the previous preview's EXE selection to its containing game folder.
+            if (File.Exists(SettingsFile)) _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFile)) ?? new();
             if (string.IsNullOrWhiteSpace(_settings.GameDirectory) && !string.IsNullOrWhiteSpace(_settings.GameExecutable))
                 _settings.GameDirectory = Path.GetDirectoryName(_settings.GameExecutable);
-
-            // ARMY owns a default save workspace. It is created on first launch
-            // and can be changed by the user at any time from the Saves page.
-            if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
-                _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+            if (string.IsNullOrWhiteSpace(_settings.SaveDirectory)) _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
             Directory.CreateDirectory(_settings.SaveDirectory);
         }
         catch (Exception ex) { WriteLog("Settings load failed: " + ex.Message); }
@@ -162,11 +258,7 @@ public partial class MainWindow : Window
 
     private void SaveSettings()
     {
-        try
-        {
-            Directory.CreateDirectory(_dataDirectory);
-            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
-        }
+        try { Directory.CreateDirectory(_dataDirectory); File.WriteAllText(SettingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true })); }
         catch (Exception ex) { MessageBox.Show("Не удалось сохранить настройки: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error); }
         RefreshPaths();
     }
@@ -181,84 +273,66 @@ public partial class MainWindow : Window
 
     private void SelectGame_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog
-        {
-            Description = "Выбери главную папку, в которую установлена игра",
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = false
-        };
-        if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
-            dialog.SelectedPath = _settings.GameDirectory;
+        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку с игровыми файлами", UseDescriptionForTitle = true, ShowNewFolderButton = false };
+        if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory)) dialog.SelectedPath = _settings.GameDirectory;
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
-
         _settings.GameDirectory = dialog.SelectedPath;
         SaveSettings();
-        var executable = FindGameExecutable(_settings.GameDirectory);
-        GameStatusText.Text = executable is null
-            ? "Папка выбрана, но ARMY пока не распознал файл запуска игры. Проверь, что это папка установленной игры."
-            : "Игра обнаружена: " + Path.GetFileName(executable);
+        var runtime = FindGameExecutable(_settings.GameDirectory);
+        GameStatusText.Text = runtime is null ? "Папка сохранена. ARMY ожидает подключение совместимой среды запуска; вручную выбирать EXE не нужно." : "Папка сохранена. Обнаружена среда: " + Path.GetFileName(runtime);
         WriteLog("Game directory selected: " + _settings.GameDirectory);
     }
 
+    // Only recognize known runtime entry points. Never guess at or launch arbitrary game EXEs.
     private static string? FindGameExecutable(string gameDirectory)
     {
         if (!Directory.Exists(gameDirectory)) return null;
-        try
+        foreach (var name in new[] { "vodka-launcher.exe", "vodka.exe", "larp-launcher.exe" })
         {
-            // Search the selected installation for likely GTA game executables,
-            // excluding uninstallers, crash reporters and setup utilities.
-            var candidates = Directory.EnumerateFiles(gameDirectory, "*.exe", SearchOption.AllDirectories)
-                .Where(path =>
-                {
-                    var name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                    return (name.Contains("gta") || name.Contains("grandtheftauto") || name.Contains("grand_theft_auto"))
-                        && !name.Contains("uninstall") && !name.Contains("crash") && !name.Contains("setup")
-                        && !name.Contains("redist") && !name.Contains("benchmark");
-                })
-                .OrderBy(path => Path.GetFileName(path).Equals("GTA6.exe", StringComparison.OrdinalIgnoreCase) ? 0
-                    : Path.GetFileName(path).Equals("GTAVI.exe", StringComparison.OrdinalIgnoreCase) ? 1
-                    : Path.GetFileName(path).Equals("GTA5.exe", StringComparison.OrdinalIgnoreCase) ? 2 : 3)
-                .ThenBy(path => path.Length)
-                .ToList();
-            return candidates.FirstOrDefault();
+            var candidate = Path.Combine(gameDirectory, name);
+            if (File.Exists(candidate)) return candidate;
         }
-        catch (Exception) { return null; }
+        return null;
     }
 
     private void Play_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
         {
-            MessageBox.Show("Сначала выбери папку установленной игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Сначала выбери папку с игровыми файлами.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var executable = FindGameExecutable(_settings.GameDirectory);
-        if (executable is null)
+        var runtime = FindGameExecutable(_settings.GameDirectory);
+        if (runtime is null)
         {
-            MessageBox.Show("В выбранной папке не найден распознаваемый EXE-файл GTA. Убедись, что выбрана именно папка установленной игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+            GameStatusText.Text = "Игровая папка сохранена. Среда запуска ещё не подключена.";
+            MessageBox.Show("В выбранной папке не найдена подключённая среда запуска. ARMY не требует выбирать EXE вручную и не будет запускать случайные файлы. Укажи, какой порт нужно подключить.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
         {
-            Process.Start(new ProcessStartInfo(executable)
-            {
-                WorkingDirectory = Path.GetDirectoryName(executable)!,
-                UseShellExecute = true
-            });
-            GameStatusText.Text = "Найден файл " + Path.GetFileName(executable) + ". Команда запуска передана Windows.";
-            WriteLog("Launch requested: " + executable);
+            Process.Start(new ProcessStartInfo(runtime) { WorkingDirectory = Path.GetDirectoryName(runtime)!, UseShellExecute = true });
+            GameStatusText.Text = "Запуск среды передан Windows: " + Path.GetFileName(runtime);
+            WriteLog("Runtime launch requested: " + runtime);
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось запустить игру.";
+            GameStatusText.Text = "Не удалось запустить среду.";
             MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Launch failed: " + ex);
+            WriteLog("Runtime launch failed: " + ex);
         }
+    }
+
+    private void PrepareShaders_Click(object sender, RoutedEventArgs e)
+    {
+        ShaderStatusText.Text = "Подготовка не запущена: требуется подключить runtime с поддерживаемым механизмом компиляции шейдеров. ARMY не создаёт фиктивный кэш.";
+        WriteLog("Shader preparation requested without configured runtime.");
+        MessageBox.Show(ShaderStatusText.Text, "ARMY — подготовка шейдеров", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку с сохранениями игры", UseDescriptionForTitle = true };
+        using var dialog = new Forms.FolderBrowserDialog { Description = "Выбери папку с сохранениями", UseDescriptionForTitle = true };
         if (!string.IsNullOrWhiteSpace(_settings.SaveDirectory) && Directory.Exists(_settings.SaveDirectory)) dialog.SelectedPath = _settings.SaveDirectory;
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
         _settings.SaveDirectory = dialog.SelectedPath; SaveSettings(); StatusText.Text = "Папка сохранений сохранена."; WriteLog("Save directory selected.");
@@ -266,16 +340,14 @@ public partial class MainWindow : Window
 
     private void OpenSaves_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
-            _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory)) _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
         Directory.CreateDirectory(_settings.SaveDirectory);
         Process.Start(new ProcessStartInfo("explorer.exe", _settings.SaveDirectory) { UseShellExecute = true });
     }
 
     private void ImportSave_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory))
-            _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
+        if (string.IsNullOrWhiteSpace(_settings.SaveDirectory)) _settings.SaveDirectory = Path.Combine(_dataDirectory, "Saves");
         Directory.CreateDirectory(_settings.SaveDirectory);
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для импорта", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
         if (dialog.ShowDialog() != true) return;
@@ -314,5 +386,5 @@ public partial class MainWindow : Window
     {
         try { Directory.CreateDirectory(Path.Combine(_dataDirectory, "logs")); File.AppendAllText(Path.Combine(_dataDirectory, "logs", "army.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}"); } catch { }
     }
-    private sealed class AppSettings { public string? GameDirectory { get; set; } public string? GameExecutable { get; set; } public string? SaveDirectory { get; set; } }
+    private sealed class AppSettings { public string? GameDirectory { get; set; } public string? GameExecutable { get; set; } public string? SaveDirectory { get; set; } public string? RuntimeDirectory { get; set; } }
 }
