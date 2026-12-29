@@ -724,7 +724,7 @@ public partial class MainWindow : Window
         {
             "1280x720" => 1, "1600x900" => 2, "1920x1080" => 3, "2560x1440" => 4, "3840x2160" => 5, _ => 0
         };
-        FrameRateBox.SelectedIndex = _settings.FrameRate switch { "30" => 0, "60" => 1, "90" => 2, "120" => 3, "144" => 4, "0" => 5, _ => 1 };
+        FrameRateBox.SelectedIndex = _settings.FrameRate switch { "30" => 0, "60" => 1, "90" => 2, "120" => 3, "144" => 4, _ => 1 };
         StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
         CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
@@ -747,7 +747,7 @@ public partial class MainWindow : Window
             };
             _settings.FrameRate = FrameRateBox.SelectedIndex switch
             {
-                0 => "30", 2 => "90", 3 => "120", 4 => "144", 5 => "0", _ => "60"
+                0 => "30", 2 => "90", 3 => "120", 4 => "144", _ => "60"
             };
             _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
             _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
