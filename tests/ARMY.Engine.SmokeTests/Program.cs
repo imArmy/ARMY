@@ -720,6 +720,32 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.Context.Rsp == initialRsp + sizeof(ulong),
             "CALL/RET did not restore the guest stack pointer.");
     }),
+    ("Execute AMD64 stack-frame and immediate arithmetic instructions", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0x83, 0xEC, 0x08, // SUB RSP, 8
+            0x6A, 0x2A,             // PUSH 42
+            0x58,                   // POP RAX
+            0x48, 0x83, 0xC4, 0x08, // ADD RSP, 8
+            0xC3                    // RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - sizeof(ulong);
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 5 && result.Context.Rax == 42,
+            "SUB/ADD RSP and PUSH imm8/POP RAX should execute with the expected value.");
+        Assert(result.Context.Rsp == initialRsp + sizeof(ulong),
+            "Immediate stack arithmetic did not restore the guest stack pointer.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
