@@ -1,0 +1,118 @@
+namespace ARMY.Engine;
+
+public sealed record GuestPeModuleLoadResult(
+    bool Success,
+    GuestLoadedPeModule? Module,
+    IReadOnlyList<string> Errors,
+    IReadOnlyList<string> Limitations);
+
+/// <summary>
+/// Owns the lifetime of a mapped guest PE module and its export registrations.
+/// Unloading removes resolver entries before releasing the guest image.
+/// </summary>
+public sealed class GuestLoadedPeModule : IDisposable
+{
+    private readonly GuestImportResolver _resolver;
+    private int _unloaded;
+
+    internal GuestLoadedPeModule(
+        string moduleName,
+        GuestMappedImage image,
+        GuestImportResolver resolver)
+    {
+        ModuleName = moduleName;
+        Image = image;
+        _resolver = resolver;
+    }
+
+    public string ModuleName { get; }
+    public GuestMappedImage Image { get; }
+    public bool IsLoaded => Volatile.Read(ref _unloaded) == 0 && Image.IsMapped;
+
+    public bool Unload()
+    {
+        if (Interlocked.Exchange(ref _unloaded, 1) != 0)
+            return false;
+
+        _resolver.UnregisterModule(ModuleName);
+        return Image.Unmap();
+    }
+
+    public void Dispose() => Unload();
+}
+
+/// <summary>
+/// Maps a guest PE, inspects its exports and registers those exports as guest
+/// addresses. On any failure, the partial image is released and no module
+/// registration is retained.
+/// </summary>
+public sealed class GuestPeModuleLoader
+{
+    private readonly GuestPeImageMapper _mapper;
+    private readonly GuestPeExportInspector _inspector;
+    private readonly GuestPeExportRegistrar _registrar;
+
+    public GuestPeModuleLoader(
+        GuestPeImageMapper? mapper = null,
+        GuestPeExportInspector? inspector = null,
+        GuestPeExportRegistrar? registrar = null)
+    {
+        _mapper = mapper ?? new GuestPeImageMapper();
+        _inspector = inspector ?? new GuestPeExportInspector();
+        _registrar = registrar ?? new GuestPeExportRegistrar();
+    }
+
+    public GuestPeModuleLoadResult Load(
+        ReadOnlyMemory<byte> peFile,
+        GuestAddressSpace memory,
+        GuestImportResolver resolver,
+        string moduleName,
+        ulong? loadAddress = null)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        ArgumentNullException.ThrowIfNull(resolver);
+        if (string.IsNullOrWhiteSpace(moduleName))
+            return Failure("A guest module name is required.");
+
+        var mapping = _mapper.Map(peFile, memory, loadAddress);
+        if (!mapping.Success || mapping.Image is null)
+            return new(false, null, mapping.Errors, mapping.Limitations);
+
+        var image = mapping.Image;
+        try
+        {
+            var inspection = _inspector.Inspect(peFile);
+            if (!inspection.Success)
+            {
+                image.Unmap();
+                return new(false, null, inspection.Errors,
+                    mapping.Limitations.Concat(inspection.Limitations).ToArray());
+            }
+
+            var registration = _registrar.Register(resolver, moduleName, image, inspection);
+            if (!registration.Success)
+            {
+                image.Unmap();
+                return new(false, null, registration.Errors,
+                    mapping.Limitations.Concat(inspection.Limitations)
+                        .Concat(registration.Limitations).ToArray());
+            }
+
+            return new(true,
+                new GuestLoadedPeModule(moduleName, image, resolver),
+                [],
+                mapping.Limitations.Concat(inspection.Limitations)
+                    .Concat(registration.Limitations).ToArray());
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
+                                   OutOfMemoryException or AccessViolationException or OverflowException)
+        {
+            resolver.UnregisterModule(moduleName);
+            image.Unmap();
+            return Failure("Guest PE module loading failed safely: " + ex.Message);
+        }
+    }
+
+    private static GuestPeModuleLoadResult Failure(string error) =>
+        new(false, null, [error], []);
+}
