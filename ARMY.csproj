@@ -8,5 +8,10 @@
     <AssemblyName>ARMY</AssemblyName>
     <RootNamespace>ARMY</RootNamespace>
     <Version>0.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
 </Project>
