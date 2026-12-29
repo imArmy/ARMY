@@ -257,7 +257,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
-        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x2000u).CopyTo(bytes, 0x310); // IAT in non-executable .data.
         BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
         BitConverter.GetBytes(0UL).CopyTo(bytes, 0x388);
         System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
@@ -344,7 +344,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
-        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x2000u).CopyTo(bytes, 0x310); // IAT in non-executable .data.
         BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
         BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x388);
         BitConverter.GetBytes(0UL).CopyTo(bytes, 0x390);
