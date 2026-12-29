@@ -1513,6 +1513,52 @@ var checks = new List<(string Name, Action Run)>
         Assert(dispatcher.Unregister(service) && dispatcher.RegisteredServiceCount == 0,
             "The guest service should unregister cleanly.");
     }),
+    ("Publish guest service handlers as kernel exports and pin them while in use", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var resolver = new GuestImportResolver();
+        var dispatcher = new GuestServiceDispatcher();
+        var moduleResult = GuestServiceModule.Load(memory, resolver, dispatcher, "xboxkrnl.exe",
+        [
+            new GuestServiceExportDefinition("KeQueryPerformanceCounter", 1,
+                call => new GuestServiceResponse(call.GetArgument(0) + 1))
+        ]);
+        Assert(moduleResult.Success && moduleResult.Module is not null,
+            "The guest kernel service module should map and register its exports.");
+        var module = moduleResult.Module!;
+
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[] { 0xFF, 0xD0, 0xC3 });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 0x40;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        Assert(resolver.TryResolve(
+                new GuestImportRequest("xboxkrnl.exe", "KeQueryPerformanceCounter", null), out var entryPoint),
+            "The guest kernel export should resolve through the import registry.");
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp, Rax = entryPoint, Rcx = 41 },
+            8, dispatcher);
+        Assert(result.Success && result.Context.Rax == 42 && result.InstructionsExecuted == 3,
+            "The mapped kernel service should execute through the guest dispatcher.");
+
+        Assert(resolver.TryAcquireModuleReferences(["xboxkrnl.exe"], out var lease) && lease is not null,
+            "A dependent image should be able to pin the guest kernel module.");
+        Assert(!module.Unload(),
+            "A guest service module must not unload while a dependent reference is active.");
+        lease!.Dispose();
+        Assert(module.Unload() && !module.IsLoaded,
+            "The guest service module should unload after the dependent lease is released.");
+        Assert(!resolver.TryResolve(
+                new GuestImportRequest("xboxkrnl.exe", "KeQueryPerformanceCounter", null), out _) &&
+               dispatcher.RegisteredServiceCount == 0,
+            "Unloading the service module must remove exports and dispatch handlers.");
+        Assert(memory.Free(code) && memory.Free(stack) && memory.AllocatedBytes == 0,
+            "The service module, code and stack allocations should all be released.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
