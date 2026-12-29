@@ -622,8 +622,12 @@ pub(super) fn cyrillic_font() -> &'static FontRef<'static> {
     &FONT
 }
 '@
-if (-not $overlayText.Contains($oldCjkFont)) { throw 'Could not locate the overlay CJK font declaration.' }
-$overlayText = $overlayText.Replace($oldCjkFont, $newCjkFont)
+# Match the declaration independent of checkout line endings and whitespace.
+# The upstream source keeps this function stable, but Windows checkouts may use CRLF.
+$fontPattern = '(?s)pub\(super\) fn cjk_font\(\).*?&FONT\s*\}'
+$fontMatch = [regex]::Match($overlayText, $fontPattern)
+if (-not $fontMatch.Success) { throw 'Could not locate the overlay CJK font declaration.' }
+$overlayText = $overlayText.Insert($fontMatch.Index + $fontMatch.Length, $nl + $newCjkFont.Trim())
 $nl = [Environment]::NewLine
 $oldPenFields = @'
     cjk: &'static FontRef<'static>,
