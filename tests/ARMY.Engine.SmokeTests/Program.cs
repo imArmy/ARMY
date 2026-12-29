@@ -43,7 +43,7 @@ var checks = new List<(string Name, Action Run)>
     ("Resolve ARMY-owned guest imports without loading host DLLs", () =>
     {
         var resolver = new GuestImportResolver();
-        Assert(resolver.RegisterModule("xam.xex", new[]
+        Assert(resolver.RegisterModule("xam", new[]
         {
             new GuestExport("XamGetSystemVersion", 7, 0x0000000100001000),
             new GuestExport("XamGetMemoryStatus", 8, 0x0000000100002000)
