@@ -160,11 +160,16 @@ public sealed class GuestCpuInterpreter
                 return Success(updated, 1);
             }
 
+            if (opcode == 0xFF)
+                return ExecuteIndirectControl(memory, context, 0, 0);
+
             if (opcode is >= 0x40 and <= 0x4F)
             {
                 var prefixAndOpcode = memory.ReadExecutable(context.Rip, 2);
                 var rex = prefixAndOpcode[0];
                 var operation = prefixAndOpcode[1];
+                if (operation == 0xFF)
+                    return ExecuteIndirectControl(memory, context, rex, 1);
                 if (operation is >= 0x50 and <= 0x5F)
                     return ExecuteStackRegister(memory, context, operation, rex, 2);
 
@@ -362,6 +367,48 @@ public sealed class GuestCpuInterpreter
         {
             return Unsupported(context, "Guest instruction access failed: " + ex.Message);
         }
+    }
+
+    private static GuestCpuStepResult ExecuteIndirectControl(
+        GuestAddressSpace memory, GuestCpuContext context, byte rex, int prefixLength)
+    {
+        var modRm = memory.ReadExecutable(checked(context.Rip + (ulong)prefixLength + 1), 1)[0];
+        var extension = (modRm >> 3) & 7;
+        if (extension is not (2 or 4 or 6))
+            return Unsupported(context, $"Unsupported AMD64 FF group extension /{extension}.");
+
+        var mode = modRm >> 6;
+        var rm = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+        var instructionLength = prefixLength + 2;
+        ulong operand;
+        if (mode == 3)
+        {
+            operand = GetRegister(context, rm);
+        }
+        else
+        {
+            var effective = DecodeEffectiveAddress(memory, context, rex, modRm);
+            instructionLength = effective.InstructionLength;
+            operand = memory.ReadUInt64(effective.Address);
+        }
+
+        var nextRip = checked(context.Rip + (ulong)instructionLength);
+        if (extension == 6)
+        {
+            var nextStack = checked(context.Rsp - sizeof(ulong));
+            memory.WriteUInt64(nextStack, operand);
+            return Success(context with { Rsp = nextStack, Rip = nextRip }, instructionLength);
+        }
+
+        if (!memory.IsAccessible(operand, 1, GuestMemoryAccess.Execute))
+            return Unsupported(context, "Indirect branch target is not a mapped executable guest address.");
+
+        if (extension == 4)
+            return Success(context with { Rip = operand }, instructionLength);
+
+        var callStack = checked(context.Rsp - sizeof(ulong));
+        memory.WriteUInt64(callStack, nextRip);
+        return Success(context with { Rip = operand, Rsp = callStack }, instructionLength);
     }
 
     private static bool IsSupported32BitOpcode(byte opcode) =>
