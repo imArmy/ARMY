@@ -6,7 +6,7 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Архитектура
 
-- **Implemented first Core slice:** game-installation inspection restricted to known executable names, launch-plan generation, backend preflight, and a registry that marks ARMY Native as planned rather than launchable.
+- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
 
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
@@ -14,6 +14,13 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Graphics Layer** — Direct3D 12, управление ресурсами GPU, графический конвейер и интеграции апскейлеров.
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
 - **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
+
+### Текущая граница backend
+
+- The host resolves the selected game folder and installs/verifies runtime packages.
+- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
+- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
+- The compatibility backend is not mistaken for the ARMY Native graphics engine.
 
 ### Этапы
 
@@ -42,7 +49,7 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 
 ### Architecture
 
-- **Implemented first Core slice:** game-installation inspection restricted to known executable names, launch-plan generation, backend preflight, and a registry that marks ARMY Native as planned rather than launchable.
+- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
 
 - **ARMY Host** — UI, settings, profiles, diagnostics, process and session management.
 - **ARMY Core** — runtime backend contracts, preflight checks, component management and a shared capability model.
@@ -50,6 +57,13 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 - **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
 - **Shader Pipeline** — shader preparation, caching and validation.
 - **ARMY Native** — the target in-house implementation. It is not considered ready and must not be presented as a working backend until it passes compatibility tests.
+
+### Current backend boundary
+
+- The host resolves the selected game folder and installs/verifies runtime packages.
+- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
+- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
+- The compatibility backend is not mistaken for the ARMY Native graphics engine.
 
 ### Stages
 

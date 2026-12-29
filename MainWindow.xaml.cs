@@ -731,19 +731,23 @@ public partial class MainWindow : Window
         }
         try
         {
-            var launchPlan = _armyCore.CreateLaunchPlan(_settings.GameDirectory, _consoleProfile);
-            var gameExe = launchPlan.GameExecutable;
+            var installation = _armyCore.InspectInstallation(_settings.GameDirectory);
+            if (!installation.IsValid || installation.ExecutablePath is null)
+                throw new InvalidDataException(string.Join(Environment.NewLine, installation.Errors));
+            var gameExe = installation.ExecutablePath;
             if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
                 throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
-            var gameDirectory = Path.GetDirectoryName(gameExe)!;
+
             GameStatusText.Text = "Проверяем игровые файлы…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
-            var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
-            if (!File.Exists(cli)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", cli);
-            var startInfo = new ProcessStartInfo(cli)
+            ConfigureRuntimeGamePath(runtimeDirectory, Path.GetDirectoryName(gameExe)!);
+            var launchPlan = _armyCore.CreateLaunchPlan(
+                _settings.GameDirectory,
+                _consoleProfile,
+                runtimeDirectory);
+            var startInfo = new ProcessStartInfo(launchPlan.RuntimeExecutable)
             {
-                WorkingDirectory = runtimeDirectory,
+                WorkingDirectory = launchPlan.WorkingDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -773,7 +777,7 @@ public partial class MainWindow : Window
             GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
             ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
             WriteLog("Game launch planned by ARMY Core through " + launchPlan.Backend.DisplayName +
-                ": " + gameExe + " --console " + _consoleProfile);
+                ": " + launchPlan.RuntimeExecutable + " " + string.Join(" ", launchPlan.Arguments));
         }
         catch (Exception ex)
         {

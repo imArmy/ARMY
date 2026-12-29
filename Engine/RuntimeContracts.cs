@@ -1,11 +1,8 @@
 using System.IO;
+using System.Diagnostics;
 
 namespace ARMY.Engine;
 
-/// <summary>
-/// Describes which runtime implementation ARMY may use. A planned backend is
-/// deliberately distinguishable from a backend that can actually launch a game.
-/// </summary>
 public enum RuntimeBackendStatus
 {
     Ready,
@@ -30,6 +27,7 @@ public sealed record RuntimeBackendDescriptor(
 public sealed record RuntimeLaunchRequest(
     string GameExecutable,
     string ConsoleProfile,
+    string RuntimeDirectory,
     RuntimeRenderer Renderer = RuntimeRenderer.Legacy);
 
 public sealed record RuntimePreflightResult(
@@ -38,23 +36,21 @@ public sealed record RuntimePreflightResult(
     IReadOnlyList<string> Warnings);
 
 /// <summary>
-/// The stable boundary between the ARMY launcher and any compatibility runtime.
-/// Backends must not claim support until their preflight checks pass.
+/// A backend-owned process specification. The host may add user/session
+/// environment variables, but it does not know backend-specific CLI details.
 /// </summary>
+public sealed record RuntimeBackendLaunchSpec(
+    string ExecutablePath,
+    string WorkingDirectory,
+    IReadOnlyList<string> Arguments);
+
 public interface IRuntimeBackend
 {
     RuntimeBackendDescriptor Descriptor { get; }
-
     RuntimePreflightResult Inspect(RuntimeLaunchRequest request);
-
-    IReadOnlyList<string> BuildArguments(RuntimeLaunchRequest request);
+    RuntimeBackendLaunchSpec CreateLaunchSpec(RuntimeLaunchRequest request);
 }
 
-/// <summary>
-/// Current adapter for the separately attributed Vodka Continued CLI.
-/// This builds arguments only; process lifetime and environment remain owned
-/// by the ARMY host until the adapter is integrated into the launch workflow.
-/// </summary>
 public sealed class VodkaContinuedBackend : IRuntimeBackend
 {
     public RuntimeBackendDescriptor Descriptor { get; } = new(
@@ -76,31 +72,49 @@ public sealed class VodkaContinuedBackend : IRuntimeBackend
             errors.Add("The console profile must be series-s or series-x.");
 
         if (request.Renderer != RuntimeRenderer.Legacy)
-            errors.Add("The selected stable Vodka Continued adapter does not expose a Native renderer switch.");
+            errors.Add("The pinned stable compatibility backend does not expose a Native renderer switch.");
+
+        if (string.IsNullOrWhiteSpace(request.RuntimeDirectory) || !Directory.Exists(request.RuntimeDirectory))
+        {
+            errors.Add("The compatibility runtime directory does not exist.");
+        }
+        else
+        {
+            var cli = Path.Combine(request.RuntimeDirectory, "vodka-continued.exe");
+            var launcher = Path.Combine(request.RuntimeDirectory, "vodka-continued-launcher.exe");
+            if (!File.Exists(cli))
+                errors.Add("The compatibility runtime CLI is missing: " + cli);
+            if (!File.Exists(launcher))
+                errors.Add("The compatibility runtime launcher is missing: " + launcher);
+        }
 
         return new RuntimePreflightResult(errors.Count == 0, errors, warnings);
     }
 
-    public IReadOnlyList<string> BuildArguments(RuntimeLaunchRequest request)
+    public RuntimeBackendLaunchSpec CreateLaunchSpec(RuntimeLaunchRequest request)
     {
         var check = Inspect(request);
         if (!check.IsReady)
             throw new InvalidOperationException(string.Join(Environment.NewLine, check.Errors));
 
-        return new[]
-        {
-            "run",
-            Path.GetFullPath(request.GameExecutable),
-            "--execute",
-            "--console",
-            request.ConsoleProfile
-        };
+        var runtimeDirectory = Path.GetFullPath(request.RuntimeDirectory);
+        return new RuntimeBackendLaunchSpec(
+            Path.Combine(runtimeDirectory, "vodka-continued.exe"),
+            runtimeDirectory,
+            new[]
+            {
+                "run",
+                Path.GetFullPath(request.GameExecutable),
+                "--execute",
+                "--console",
+                request.ConsoleProfile
+            });
     }
 }
 
 /// <summary>
-/// Registry for runtime backends. ARMY Native is intentionally not registered
-/// as launchable until its compatibility implementation exists and is tested.
+/// Registry of launch backends. ARMY Native remains explicitly non-launchable
+/// until its own compatibility and graphics implementations exist and pass tests.
 /// </summary>
 public sealed class RuntimeBackendRegistry
 {
@@ -108,7 +122,11 @@ public sealed class RuntimeBackendRegistry
 
     public RuntimeBackendRegistry(IEnumerable<IRuntimeBackend>? backends = null)
     {
-        _backends = (backends ?? new IRuntimeBackend[] { new VodkaContinuedBackend(), new ArmyNativeBackend() }).ToArray();
+        _backends = (backends ?? new IRuntimeBackend[]
+        {
+            new VodkaContinuedBackend(),
+            new ArmyNativeBackend()
+        }).ToArray();
     }
 
     public IReadOnlyList<IRuntimeBackend> Backends => _backends;
@@ -118,10 +136,6 @@ public sealed class RuntimeBackendRegistry
             string.Equals(backend.Descriptor.Id, id, StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>
-/// Placeholder for the original ARMY compatibility runtime. It is intentionally
-/// non-launchable until the native graphics and system-service layers exist.
-/// </summary>
 public sealed class ArmyNativeBackend : IRuntimeBackend
 {
     public RuntimeBackendDescriptor Descriptor { get; } = new(
@@ -134,6 +148,6 @@ public sealed class ArmyNativeBackend : IRuntimeBackend
     public RuntimePreflightResult Inspect(RuntimeLaunchRequest request) =>
         new(false, ["ARMY Native is under development and is not a launchable runtime yet."], []);
 
-    public IReadOnlyList<string> BuildArguments(RuntimeLaunchRequest request) =>
+    public RuntimeBackendLaunchSpec CreateLaunchSpec(RuntimeLaunchRequest request) =>
         throw new NotSupportedException("ARMY Native is not implemented yet.");
 }

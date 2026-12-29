@@ -2,10 +2,6 @@ using System.IO;
 
 namespace ARMY.Engine;
 
-/// <summary>
-/// A verified game installation entry point discovered inside the user-selected
-/// installation directory. The inspector never launches arbitrary executables.
-/// </summary>
 public sealed record GameInstallationInspection(
     string? InstallationDirectory,
     string? ExecutablePath,
@@ -14,17 +10,22 @@ public sealed record GameInstallationInspection(
     public bool IsValid => ExecutablePath is not null && Errors.Count == 0;
 }
 
+/// <summary>
+/// Finds only known game entry-point names. A root such as C:\ is preserved
+/// correctly, reparse points are skipped, and the directory tree is traversed once.
+/// </summary>
 public sealed class GameInstallationInspector
 {
-    private static readonly string[] KnownExecutables =
-    [
-        "game_scarlett_master.exe",
-        "GTA6.exe",
-        "GTA6Game.exe",
-        "GTA6-Win64-Shipping.exe",
-        "PlayGTAVI.exe",
-        "game.exe"
-    ];
+    private static readonly IReadOnlyDictionary<string, int> ExecutablePriority =
+        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["game_scarlett_master.exe"] = 0,
+            ["GTA6.exe"] = 1,
+            ["GTA6Game.exe"] = 2,
+            ["GTA6-Win64-Shipping.exe"] = 3,
+            ["PlayGTAVI.exe"] = 4,
+            ["game.exe"] = 5
+        };
 
     public GameInstallationInspection Inspect(string? selectedDirectory)
     {
@@ -36,10 +37,8 @@ public sealed class GameInstallationInspector
 
         try
         {
-            var root = Path.GetFullPath(selectedDirectory)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-            foreach (var name in KnownExecutables)
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selectedDirectory));
+            foreach (var name in ExecutablePriority.Keys.OrderBy(name => ExecutablePriority[name]))
             {
                 var direct = Path.Combine(root, name);
                 if (File.Exists(direct))
@@ -51,26 +50,21 @@ public sealed class GameInstallationInspector
                 RecurseSubdirectories = true,
                 IgnoreInaccessible = true,
                 AttributesToSkip = FileAttributes.ReparsePoint,
-                MaxRecursionDepth = 12
+                MaxRecursionDepth = 12,
+                MatchCasing = MatchCasing.CaseInsensitive
             };
 
-            foreach (var name in KnownExecutables)
-            {
-                var match = Directory.EnumerateFiles(root, name, options)
-                    .OrderBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar || ch == Path.AltDirectorySeparatorChar))
-                    .FirstOrDefault();
+            var match = Directory.EnumerateFiles(root, "*.exe", options)
+                .Where(path => ExecutablePriority.ContainsKey(Path.GetFileName(path)))
+                .OrderBy(path => ExecutablePriority[Path.GetFileName(path)])
+                .ThenBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar || ch == Path.AltDirectorySeparatorChar))
+                .FirstOrDefault();
 
-                if (match is null) continue;
-                var fullPath = Path.GetFullPath(match);
-                var prefix = root + Path.DirectorySeparatorChar;
-                if (fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    return new(root, fullPath, []);
-            }
+            if (match is null)
+                return new(root, null,
+                ["No supported game entry point was found. ARMY checked only known game executable names."]);
 
-            return new(root, null,
-            [
-                "No supported game entry point was found. ARMY checked only known game executable names."
-            ]);
+            return new(root, Path.GetFullPath(match), []);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -82,22 +76,22 @@ public sealed class GameInstallationInspector
         new GameInstallationInspector().Inspect(selectedDirectory).ExecutablePath;
 }
 
-/// <summary>
-/// A launch plan created by ARMY Core after installation and backend preflight.
-/// The launcher UI should execute this plan rather than construct runtime
-/// command lines inside a click handler.
-/// </summary>
 public sealed record RuntimeLaunchPlan(
     string GameExecutable,
     string GameDirectory,
     RuntimeBackendDescriptor Backend,
+    string RuntimeExecutable,
+    string WorkingDirectory,
     IReadOnlyList<string> Arguments,
     IReadOnlyList<string> Warnings);
 
 public sealed class ArmyCore
 {
     private readonly GameInstallationInspector _installations = new();
-    private readonly RuntimeBackendRegistry _backends = new();
+    private readonly RuntimeBackendRegistry _backends;
+
+    public ArmyCore(RuntimeBackendRegistry? backends = null) =>
+        _backends = backends ?? new RuntimeBackendRegistry();
 
     public IReadOnlyList<RuntimeBackendDescriptor> Backends =>
         _backends.Backends.Select(backend => backend.Descriptor).ToArray();
@@ -108,6 +102,7 @@ public sealed class ArmyCore
     public RuntimeLaunchPlan CreateLaunchPlan(
         string selectedDirectory,
         string consoleProfile,
+        string runtimeDirectory,
         string backendId = "vodka-continued")
     {
         var installation = _installations.Inspect(selectedDirectory);
@@ -123,17 +118,21 @@ public sealed class ArmyCore
         var request = new RuntimeLaunchRequest(
             installation.ExecutablePath,
             consoleProfile,
+            runtimeDirectory,
             RuntimeRenderer.Legacy);
 
         var preflight = backend.Inspect(request);
         if (!preflight.IsReady)
             throw new InvalidOperationException(string.Join(Environment.NewLine, preflight.Errors));
 
+        var launch = backend.CreateLaunchSpec(request);
         return new RuntimeLaunchPlan(
             installation.ExecutablePath,
             Path.GetDirectoryName(installation.ExecutablePath)!,
             backend.Descriptor,
-            backend.BuildArguments(request),
+            launch.ExecutablePath,
+            launch.WorkingDirectory,
+            launch.Arguments,
             preflight.Warnings);
     }
 }
