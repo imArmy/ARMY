@@ -715,6 +715,38 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is null) return;
+        var preset = button.Tag.ToString();
+        switch (preset)
+        {
+            case "4":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 1;
+                MemoryPresetStatusText.Text = "4 GB: консервативный профиль Series S и быстрая подготовка. Это не гарантирует запуск игры при недостатке VRAM.";
+                break;
+            case "6":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 1;
+                MemoryPresetStatusText.Text = "6 GB: низкий профиль Series S и быстрая подготовка. Бюджеты памяти оставлены автоматическими.";
+                break;
+            case "8":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 2;
+                MemoryPresetStatusText.Text = "8 GB: сбалансированный профиль Series S. Можно дополнительно настроить лимиты памяти вручную.";
+                break;
+            case "12":
+                ConsoleProfileBox.SelectedIndex = 2;
+                ShaderModeBox.SelectedIndex = 3;
+                MemoryPresetStatusText.Text = "12+ GB: профиль Series X и полная подготовка. Выбирай его только при достаточном объёме RAM и VRAM.";
+                break;
+            default:
+                return;
+        }
+        StatusText.Text = "Быстрый профиль выбран. Нажми «Сохранить все настройки», чтобы применить его.";
+    }
+
     private void RefreshSettingsControls()
     {
         if (ConsoleProfileBox is null) return;
