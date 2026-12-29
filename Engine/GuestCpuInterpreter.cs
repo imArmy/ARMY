@@ -24,11 +24,12 @@ public sealed record GuestCpuRunResult(
 }
 
 /// <summary>
-/// Deliberately small AMD64 interpreter foundation. It executes NOP, selected
-/// REX.W register/immediate MOV, register-only ADD/SUB/XOR/CMP/TEST, PUSH/POP,
-/// short and near JZ/JNZ/JMP, relative CALL, and RET/RET imm16. Memory operands
-/// and all other unsupported opcodes fail closed. This is not a complete x64
-/// CPU and does not implement SIMD, exceptions, interrupts, or OS services.
+/// Deliberately small, fail-closed AMD64 interpreter foundation. It supports
+/// selected REX.W MOV, bounded register and memory addressing, selected 64-bit
+/// integer operations, stack instructions, conditional/unconditional branches,
+/// relative CALL, and RET. It is not a complete x64 CPU: byte/word/dword
+/// arithmetic, SIMD/FPU, exceptions, interrupts, syscalls and OS services remain
+/// unsupported.
 /// </summary>
 public sealed class GuestCpuInterpreter
 {
@@ -229,7 +230,7 @@ public sealed class GuestCpuInterpreter
                         {
                             var result = unchecked(left + right);
                             updated = SetRegister(updated, operation == 0x01 ? rm : reg, result);
-                            updated = updated with { Rflags = AddFlags(left, right, result) };
+                            updated = updated with { Rflags = AddFlags(left, right, result, context.Rflags) };
                             break;
                         }
                         case 0x09:
@@ -237,7 +238,7 @@ public sealed class GuestCpuInterpreter
                         {
                             var result = left | right;
                             updated = SetRegister(updated, operation == 0x09 ? rm : reg, result);
-                            updated = updated with { Rflags = LogicFlags(result) };
+                            updated = updated with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         }
                         case 0x21:
@@ -245,7 +246,7 @@ public sealed class GuestCpuInterpreter
                         {
                             var result = left & right;
                             updated = SetRegister(updated, operation == 0x21 ? rm : reg, result);
-                            updated = updated with { Rflags = LogicFlags(result) };
+                            updated = updated with { Rflags = LogicFlags(result, context.Rflags) };
                             break;
                         }
                         case 0x29:
@@ -253,7 +254,7 @@ public sealed class GuestCpuInterpreter
                         {
                             var result = unchecked(left - right);
                             updated = SetRegister(updated, operation == 0x29 ? rm : reg, result);
-                            updated = updated with { Rflags = SubtractFlags(left, right, result) };
+                            updated = updated with { Rflags = SubtractFlags(left, right, result, context.Rflags) };
                             break;
                         }
                         case 0x31:
@@ -266,10 +267,10 @@ public sealed class GuestCpuInterpreter
                         }
                         case 0x39:
                         case 0x3B:
-                            updated = updated with { Rflags = SubtractFlags(left, right, unchecked(left - right)) };
+                            updated = updated with { Rflags = SubtractFlags(left, right, unchecked(left - right), context.Rflags) };
                             break;
                         case 0x85:
-                            updated = updated with { Rflags = LogicFlags(left & right) };
+                            updated = updated with { Rflags = LogicFlags(left & right, context.Rflags) };
                             break;
                     }
                     return Success(updated, 3);
@@ -297,7 +298,7 @@ public sealed class GuestCpuInterpreter
                     {
                         case 0:
                             result = unchecked(left + immediate);
-                            updated = SetRegister(updated, destination, result) with { Rflags = AddFlags(left, immediate, result) };
+                            updated = SetRegister(updated, destination, result) with { Rflags = AddFlags(left, immediate, result, context.Rflags) };
                             break;
                         case 1:
                             result = left | immediate;
@@ -309,7 +310,7 @@ public sealed class GuestCpuInterpreter
                             break;
                         case 5:
                             result = unchecked(left - immediate);
-                            updated = SetRegister(updated, destination, result) with { Rflags = SubtractFlags(left, immediate, result) };
+                            updated = SetRegister(updated, destination, result) with { Rflags = SubtractFlags(left, immediate, result, context.Rflags) };
                             break;
                         case 6:
                             result = left ^ immediate;
@@ -622,6 +623,7 @@ public sealed class GuestCpuInterpreter
     private const ulong SignFlag = 1UL << 7;
     private const ulong SignFlag64 = 1UL << 63;
     private const ulong OverflowFlag = 1UL << 11;
+    private const ulong ArithmeticFlagsMask = CarryFlag | ParityFlag | AuxiliaryCarryFlag | ZeroFlag | SignFlag | OverflowFlag;
 
     private static bool IsZero(ulong flags) => (flags & ZeroFlag) != 0;
 
@@ -630,24 +632,24 @@ public sealed class GuestCpuInterpreter
             ? checked(nextRip + (uint)displacement)
             : checked(nextRip - (uint)(-(long)displacement));
 
-    private static ulong LogicFlags(ulong result)
+    private static ulong LogicFlags(ulong result, ulong previousFlags)
     {
         var flags = result == 0 ? ZeroFlag : 0;
         if ((result & SignFlag64) != 0) flags |= SignFlag;
         if ((System.Numerics.BitOperations.PopCount((byte)result) & 1) == 0) flags |= ParityFlag;
-        return flags;
+        return (previousFlags & ~ArithmeticFlagsMask) | flags;
     }
 
-    private static ulong AddFlags(ulong left, ulong right, ulong result)
+    private static ulong AddFlags(ulong left, ulong right, ulong result, ulong previousFlags)
     {
-        var flags = LogicFlags(result);
+        var flags = LogicFlags(result, previousFlags);
         if (result < left) flags |= CarryFlag;
         if (((left ^ result) & (right ^ result) & SignFlag64) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
         return flags;
     }
 
-    private static ulong SubtractFlags(ulong left, ulong right, ulong result)
+    private static ulong SubtractFlags(ulong left, ulong right, ulong result, ulong previousFlags)
     {
         var flags = LogicFlags(result);
         if (left < right) flags |= CarryFlag;
