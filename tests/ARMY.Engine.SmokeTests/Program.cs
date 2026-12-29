@@ -272,7 +272,7 @@ var checks = new List<(string Name, Action Run)>
 
         var loaded = new GuestPeModuleLoader().Load(bytes, memory, resolver, "sample.exe");
         Assert(loaded.Success && loaded.Module is not null,
-            "A PE with a registered guest platform import should load successfully.");
+            "A PE with a registered guest platform import should load successfully. Errors=" + string.Join(" | ", loaded.Errors));
         var module = loaded.Module!;
         try
         {
