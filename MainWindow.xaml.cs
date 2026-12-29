@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Input;
 using System.Management;
@@ -372,6 +373,51 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string? ResolveRuntimeGameDirectory(string selectedDirectory)
+    {
+        if (!Directory.Exists(selectedDirectory)) return null;
+        var direct = Path.Combine(selectedDirectory, "game_scarlett_master.exe");
+        if (File.Exists(direct)) return selectedDirectory;
+        try
+        {
+            var match = Directory.EnumerateFiles(selectedDirectory, "game_scarlett_master.exe", SearchOption.AllDirectories).FirstOrDefault();
+            return match is null ? null : Path.GetDirectoryName(match);
+        }
+        catch { return null; }
+    }
+
+    private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
+    {
+        // Keep this runtime installation self-contained so its config and cache
+        // stay under ARMY rather than changing another VODKA installation.
+        var portableMarker = Path.Combine(runtimeDirectory, "vodka-portable.txt");
+        if (!File.Exists(portableMarker)) File.WriteAllText(portableMarker, string.Empty);
+
+        var configPath = Path.Combine(runtimeDirectory, "launcher-config.json");
+        JsonObject config;
+        if (File.Exists(configPath))
+        {
+            try { config = JsonNode.Parse(File.ReadAllText(configPath)) as JsonObject ?? new JsonObject(); }
+            catch
+            {
+                var backup = configPath + ".backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(configPath, backup, true);
+                config = new JsonObject();
+            }
+        }
+        else config = new JsonObject();
+
+        var paths = config["paths"] as JsonObject ?? new JsonObject();
+        config["paths"] = paths;
+        var normalized = Path.GetFullPath(gameDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.Equals(paths["gameDir"]?.GetValue<string>(), normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            paths["gameDir"] = normalized;
+            File.WriteAllText(configPath, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            WriteLog("Configured runtime game directory: " + normalized);
+        }
+    }
+
     private static string FindExpectedSha256(string checksums, string fileName)
     {
         foreach (var line in checksums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -411,8 +457,12 @@ public partial class MainWindow : Window
         }
         try
         {
+            var gameDirectory = ResolveRuntimeGameDirectory(_settings.GameDirectory);
+            if (gameDirectory is null)
+                throw new DirectoryNotFoundException("В выбранной папке не найден game_scarlett_master.exe. Выбери папку с распакованными файлами игры, поддерживаемыми средой.");
             GameStatusText.Text = "Проверяем игровую среду…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
+            ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
             var launcher = Path.Combine(runtimeDirectory, "vodka-continued-launcher.exe");
             if (!File.Exists(launcher)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", launcher);
             Process.Start(new ProcessStartInfo(launcher) { WorkingDirectory = runtimeDirectory, UseShellExecute = true });
@@ -437,7 +487,11 @@ public partial class MainWindow : Window
         }
         try
         {
+            var gameDirectory = ResolveRuntimeGameDirectory(_settings.GameDirectory);
+            if (gameDirectory is null)
+                throw new DirectoryNotFoundException("В выбранной папке не найден game_scarlett_master.exe. Выбери папку с распакованными файлами игры, поддерживаемыми средой.");
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
+            ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
             var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
             if (!File.Exists(cli)) throw new FileNotFoundException("Компонент подготовки шейдеров не найден.", cli);
 
@@ -452,7 +506,7 @@ public partial class MainWindow : Window
                 CreateNoWindow = true
             };
             startInfo.ArgumentList.Add("prepare-shaders");
-            startInfo.ArgumentList.Add(_settings.GameDirectory);
+            startInfo.ArgumentList.Add(gameDirectory);
             startInfo.ArgumentList.Add("--prepare-mode");
             startInfo.ArgumentList.Add("full");
 
