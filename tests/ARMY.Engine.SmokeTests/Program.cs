@@ -1434,6 +1434,24 @@ var checks = new List<(string Name, Action Run)>
                result.Context.Rsp == initialRsp + sizeof(ulong),
             "Indirect CALL [RAX] did not load a guest target and restore the nested return stack.");
     }),
+    ("Dispatch ARMY-owned guest services through the disposable PE pipeline", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var dispatcher = new GuestServiceDispatcher();
+        Assert(dispatcher.Register(0x0000000140001000, call =>
+            new GuestServiceResponse(call.GetArgument(0) + 7)),
+            "The synthetic PE entry point should register as a guest service.");
+        var result = new GuestPeExecutionPipeline().Execute(
+            CreatePe32PlusFixture(), memory, new GuestImportResolver(),
+            integerArguments: [35], maximumInstructions: 8, services: dispatcher);
+
+        Assert(result.Success && result.Execution?.StopReason == GuestCpuRunStopReason.Returned,
+            "The PE execution pipeline should dispatch the entry point and stop at the guest return sentinel.");
+        Assert(result.Execution?.InstructionsExecuted == 1 && result.Execution.Context.Rax == 42,
+            "The service handler should receive the Windows x64 first argument and return its value in RAX.");
+        Assert(result.CleanupSucceeded && memory.AllocatedBytes == 0,
+            "Service-dispatched execution must release its mapped image and guest stack.");
+    }),
     ("Run mapped AMD64 PE through the disposable execution pipeline", () =>
     {
         var memory = new GuestAddressSpace();
