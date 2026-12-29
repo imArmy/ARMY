@@ -243,76 +243,25 @@
 </Border>
 <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
 <StackPanel>
-<TextBlock Text="ГРАФИКА И ЗАПУСК" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Основной профиль" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,14"/>
-<Grid>
-<Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
-<StackPanel>
-<TextBlock Text="Профиль консоли" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,0,0,5"/>
-<ComboBox x:Name="ConsoleProfileBox" SelectedIndex="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}"><ComboBoxItem Content="Автоматически"/><ComboBoxItem Content="Series S · экономия памяти"/><ComboBoxItem Content="Series X · качество"/></ComboBox>
-<TextBlock Text="Профиль будущей компиляции шейдеров" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,13,0,5"/>
-<ComboBox x:Name="ShaderModeBox" SelectedIndex="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" IsEnabled="False"><ComboBoxItem Content="Автоматически"/><ComboBoxItem Content="Fast · быстрее"/><ComboBoxItem Content="Balanced · баланс"/><ComboBoxItem Content="Full · полная подготовка"/></ComboBox>
-</StackPanel>
-<Border Grid.Column="2" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10" Padding="14">
-<StackPanel><TextBlock Text="РАЗРЕШЕНИЕ И FPS" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Эти параметры пока не применяются к игре: нативный графический конвейер ARMY ещё разрабатывается." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,0"/>
-</StackPanel></Border>
-</Grid>
-</StackPanel>
-</Border>
-<Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
-<StackPanel><TextBlock Text="ГРАФИЧЕСКИЕ ТЕХНОЛОГИИ" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
-<TextBlock Text="Upscaling &amp; Frame Generation" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,6"/>
-<UniformGrid Columns="3" Margin="0,8,0,8">
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="NVIDIA DLSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="AMD FSR" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
-<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12"><StackPanel><TextBlock Text="Intel XeSS" FontWeight="Bold" FontSize="12"/><TextBlock Text="Upscaling / FG" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<TextBlock Text="ARMY NATIVE ENGINE" Style="{StaticResource Eyebrow}"/>
+<TextBlock Text="Собственный графический и системный слой" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,8"/>
+<TextBlock Text="Нативная основа D3D12 уже проходит аппаратные smoke-тесты: создание устройства, GPU-буферы, compute, текстуры, тестовый рендер и чтение результата. Это ещё не игровой рендерер." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
+<UniformGrid Columns="3" Margin="0,14,0,12">
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="D3D12" FontWeight="Bold" FontSize="13"/><TextBlock Text="Базовые GPU-тесты" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="AMD64" FontWeight="Bold" FontSize="13"/><TextBlock Text="Экспериментальный CPU" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
+<Border Background="{DynamicResource AccentSoft}" CornerRadius="9" Padding="12"><StackPanel><TextBlock Text="GAME" FontWeight="Bold" FontSize="13"/><TextBlock Text="Запуск пока закрыт" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,4,0,0"/></StackPanel></Border>
 </UniformGrid>
-<TextBlock Text="Поддержка DLSS, FSR, XeSS и генерации кадров пока не реализована. ARMY не скачивает и не подменяет игровые DLL; собственный путь интеграции будет добавлен после реализации рендерера и проверки совместимости." Foreground="{DynamicResource MutedLight}" FontSize="11" TextWrapping="Wrap" LineHeight="17"/>
-</StackPanel></Border>
-<Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
-<StackPanel>
-<TextBlock Text="ПАМЯТЬ И ПРОИЗВОДИТЕЛЬНОСТЬ" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Расширенные лимиты" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,4"/>
-<TextBlock Text="Планируемые лимиты памяти ARMY Native. Сейчас эти значения сохраняются в настройках, но не влияют на выполнение игры." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,14"/>
-<Grid>
-<Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
-<StackPanel><TextBlock Text="Потоковый бюджет · MB" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,0,0,5"/><TextBox x:Name="StreamBudgetBox" Text="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" Padding="9,6"/></StackPanel>
-<StackPanel Grid.Column="2"><TextBlock Text="Бюджет видеокарты · MB" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,0,0,5"/><TextBox x:Name="CardBudgetBox" Text="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" Padding="9,6"/></StackPanel>
-</Grid>
-</StackPanel>
-</Border>
-<Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
-<StackPanel>
-<TextBlock Text="СОВМЕСТИМОСТЬ И ДИАГНОСТИКА" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Параметры будущей системы диагностики" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,12"/>
-<CheckBox x:Name="AliasShareCheck" Content="Совместное использование видеопамяти (пока не применяется)" IsChecked="True" Foreground="{DynamicResource TextColor}" Margin="0,5" IsEnabled="False"/>
-<CheckBox x:Name="TrimPagesCheck" Content="Освобождать пустые страницы памяти (пока не применяется)" IsChecked="True" Foreground="{DynamicResource TextColor}" Margin="0,5" IsEnabled="False"/>
-<CheckBox x:Name="HitchLogCheck" Content="Подробная диагностика зависаний и длинных кадров" Foreground="{DynamicResource TextColor}" Margin="0,5" IsEnabled="False"/>
-<CheckBox x:Name="ThreadCpuCheck" Content="Записывать загрузку самых активных потоков CPU" Foreground="{DynamicResource TextColor}" Margin="0,5" IsEnabled="False"/>
-<Grid Margin="0,12,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
-<StackPanel><TextBlock Text="Интервал GPU Compute · резерв для будущего движка" Foreground="{DynamicResource Muted}" FontSize="10" Margin="0,0,0,5"/><TextBox x:Name="ComputeRunBox" Text="0" Height="34" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" Padding="9,6" IsEnabled="False"/></StackPanel>
-<StackPanel Grid.Column="2" VerticalAlignment="Bottom"><TextBlock Text="Не применяется до подключения нативного GPU-конвейера." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap"/></StackPanel>
-</Grid>
-</StackPanel>
-</Border>
-<Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="15" Padding="20" Margin="0,16,0,0">
-<StackPanel>
-<TextBlock Text="ПЕРЕМЕННЫЕ СРЕДЫ" Style="{StaticResource Eyebrow}"/>
-<TextBlock Text="Пользовательские параметры ARMY Native (зарезервировано)" FontSize="17" FontWeight="SemiBold" Margin="0,7,0,5"/>
-<TextBlock Text="Старые переменные сторонней среды больше не используются. Поле оставлено только для совместимости сохранённых настроек и не передаётся игровому процессу." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="0,0,0,12"/>
-<TextBox x:Name="CustomEnvironmentBox" MinHeight="105" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextColor}" BorderBrush="{DynamicResource AccentBorder}" Padding="10" FontFamily="Consolas" FontSize="11" IsEnabled="False"/>
-<TextBlock Text="Эти значения не влияют на игру и будут удалены после миграции настроек." Foreground="{DynamicResource Muted}" FontSize="9" TextWrapping="Wrap" Margin="0,9,0,0"/>
+<TextBlock Text="DLSS, FSR, XeSS, генерация кадров, Xbox-сервисы, звук и игровой рендерер пока не подключены. Они появятся только после реализации и тестирования собственных подсистем ARMY." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap"/>
 </StackPanel>
 </Border>
 <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,16,0,0">
 <StackPanel>
 <TextBlock Text="СОХРАНЕНИЕ КОНФИГУРАЦИИ" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource AccentText}"/>
 <TextBlock Text="Настройки сохраняются локально. Параметры, отмеченные как зарезервированные, пока не влияют на выполнение игры." Foreground="{DynamicResource MutedLight}" FontSize="11" Margin="0,6,0,12"/>
-<Button Content="СОХРАНИТЬ ВСЕ НАСТРОЙКИ" Click="SaveAdvancedSettings_Click" HorizontalAlignment="Left" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Padding="20,12"/>
+<Button Content="СОХРАНИТЬ НАСТРОЙКИ ARMY" Click="SaveAdvancedSettings_Click" HorizontalAlignment="Left" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource AccentBorder}" Padding="20,12"/>
 </StackPanel>
 </Border>
-<TextBlock Text="Расширенные параметры основаны на документированных настройках среды. Не все игровые функции доступны для каждой версии игры и видеокарты. Сторонние компоненты и их лицензии указаны в юридических уведомлениях проекта." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,14,3,8"/></StackPanel></Grid>
+<TextBlock Text="Настройки камеры сохраняются в ARMY. Управление камерой внутри игры будет доступно после подключения игрового рендерера." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="3,14,3,8"/></StackPanel></Grid>
      </Grid>
     </Grid>
     </ScrollViewer>
