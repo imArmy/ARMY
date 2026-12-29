@@ -62,6 +62,35 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsRecognized && result.Errors.Count > 0,
             "Truncated executable headers must return a diagnostic instead of throwing.");
     }),
+    ("Map an AMD64 PE32+ image into isolated guest memory", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var imageBytes = CreatePe32PlusFixture();
+        var result = new GuestPeImageMapper().Map(imageBytes, memory);
+        Assert(result.Success && result.Image is not null, "A valid AMD64 PE32+ image should map.");
+        var mapped = result.Image!;
+        Assert(mapped.ImageBase == 0x0000000140000000UL && mapped.EntryPoint == 0x0000000140001000UL,
+            "The mapped image base or entry point is incorrect.");
+        Assert(memory.Read(mapped.EntryPoint, 4).SequenceEqual(new byte[] { 0x90, 0x90, 0xC3, 0x00 }),
+            "The executable section bytes were not copied correctly.");
+        Assert(memory.IsAccessible(mapped.EntryPoint, 1, GuestMemoryAccess.Execute),
+            "The executable section must have execute permission.");
+        Assert(!memory.IsAccessible(mapped.EntryPoint, 1, GuestMemoryAccess.Write),
+            "The executable section must not be writable.");
+        Assert(memory.IsAccessible(mapped.ImageBase, 1, GuestMemoryAccess.Read) &&
+               !memory.IsAccessible(mapped.ImageBase, 1, GuestMemoryAccess.Write),
+            "Mapped PE headers must be read-only.");
+        Assert(mapped.Unmap() && memory.AllocatedBytes == 0,
+            "Unmapping must release all guest allocations.");
+    }),
+    ("Reject writable-executable PE sections", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture(0xE0000020);
+        var result = new GuestPeImageMapper().Map(bytes, memory);
+        Assert(!result.Success && result.Errors.Count > 0 && memory.AllocatedBytes == 0,
+            "W+X sections must be rejected before allocating guest memory.");
+    }),
     ("Allocate, write and read guest virtual memory", () =>
     {
         var memory = new GuestAddressSpace();
@@ -350,6 +379,33 @@ foreach (var check in checks)
 
 Console.WriteLine($"ARMY Core smoke tests: {checks.Count - failures.Count}/{checks.Count} passed.");
 if (failures.Count > 0) Environment.ExitCode = 1;
+
+static byte[] CreatePe32PlusFixture(uint sectionCharacteristics = 0x60000020)
+{
+    var image = new byte[0x400];
+    image[0] = (byte)'M'; image[1] = (byte)'Z';
+    BitConverter.GetBytes(0x80).CopyTo(image, 0x3C);
+    BitConverter.GetBytes(0x00004550u).CopyTo(image, 0x80);
+    BitConverter.GetBytes((ushort)0x8664).CopyTo(image, 0x84);
+    BitConverter.GetBytes((ushort)1).CopyTo(image, 0x86);
+    BitConverter.GetBytes((ushort)0xF0).CopyTo(image, 0x94);
+    BitConverter.GetBytes((ushort)0x20B).CopyTo(image, 0x98);
+    BitConverter.GetBytes(0x1000u).CopyTo(image, 0xA8);
+    BitConverter.GetBytes(0x0000000140000000UL).CopyTo(image, 0xB0);
+    BitConverter.GetBytes(0x1000u).CopyTo(image, 0xB8);
+    BitConverter.GetBytes(0x200u).CopyTo(image, 0xBC);
+    BitConverter.GetBytes(0x2000u).CopyTo(image, 0xD0);
+    BitConverter.GetBytes(0x200u).CopyTo(image, 0xD4);
+    BitConverter.GetBytes(16u).CopyTo(image, 0x104);
+    System.Text.Encoding.ASCII.GetBytes(".text").CopyTo(image, 0x188);
+    BitConverter.GetBytes(0x10u).CopyTo(image, 0x190);
+    BitConverter.GetBytes(0x1000u).CopyTo(image, 0x194);
+    BitConverter.GetBytes(0x200u).CopyTo(image, 0x198);
+    BitConverter.GetBytes(0x200u).CopyTo(image, 0x19C);
+    BitConverter.GetBytes(sectionCharacteristics).CopyTo(image, 0x1AC);
+    image[0x200] = 0x90; image[0x201] = 0x90; image[0x202] = 0xC3;
+    return image;
+}
 
 static void Assert(bool condition, string message)
 {
