@@ -998,10 +998,10 @@ public partial class MainWindow : Window
     {
         var palette = NormalizeTheme(theme) switch
         {
-            "Cyber Blue" => new[] { "#090D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#253A52", "#B8D7F2", "#EAF4FF", "#8BA7C3", "#172B42", "#315C82" },
-            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B", "#382016", "#744326" },
-            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B", "#1D3428", "#35694E" },
-            _ => new[] { "#09090F", "#11111A", "#15141F", "#2B2838", "#9667F4", "#211D30", "#C7B1FF", "#F4F1FA", "#9690A5", "#211B30", "#493763" }
+            "Cyber Blue" => new[] { "#080D14", "#101824", "#172231", "#2B3C52", "#48A7FF", "#172B42", "#B8D7F2", "#EAF4FF", "#8BA7C3", "#172B42", "#315C82", "#1A2A3D", "#315C82", "#223C56", "#48A7FF", "#112B48", "#121D2C", "#101824", "#48A7FF", "#65D9A5", "#B8D7F2" },
+            "Sunset" => new[] { "#100B0A", "#1B1210", "#241815", "#493027", "#FF914D", "#3B241B", "#F2D1BF", "#FFF4EC", "#B99A8B", "#382016", "#744326", "#2D1C16", "#744326", "#472A1F", "#FF914D", "#3A2017", "#211613", "#1B1210", "#FF914D", "#65D9A5", "#D8B9A8" },
+            "Emerald" => new[] { "#080F0C", "#101B15", "#16251C", "#2A4435", "#48C78E", "#203B2D", "#B9E4CD", "#ECFFF4", "#8EAD9B", "#1D3428", "#35694E", "#1B3025", "#35694E", "#244334", "#48C78E", "#123324", "#14251C", "#101B15", "#48C78E", "#65D9A5", "#B9E4CD" },
+            _ => new[] { "#08070D", "#101018", "#151320", "#2B2738", "#9465F5", "#1C1928", "#D0B9FF", "#F7F4FC", "#9A93A8", "#211A31", "#4A376A", "#211C30", "#39314C", "#302544", "#8D68C9", "#2B1850", "#191426", "#101018", "#8B5CF6", "#65D9A5", "#B8B0C8" }
         };
         SetBrushColor("AppBg", palette[0]);
         SetBrushColor("PanelBg", palette[1]);
@@ -1014,6 +1014,16 @@ public partial class MainWindow : Window
         SetBrushColor("Muted", palette[8]);
         SetBrushColor("AccentSoft", palette[9]);
         SetBrushColor("AccentBorder", palette[10]);
+        SetBrushColor("ButtonBg", palette[11]);
+        SetBrushColor("ButtonBorder", palette[12]);
+        SetBrushColor("ButtonHover", palette[13]);
+        SetBrushColor("ButtonHoverBorder", palette[14]);
+        SetColorResource("HeroStartColor", palette[15]);
+        SetColorResource("HeroMidColor", palette[16]);
+        SetColorResource("HeroEndColor", palette[17]);
+        SetBrushColor("HeroGlow", palette[18]);
+        SetBrushColor("StatusGood", palette[19]);
+        SetBrushColor("MutedLight", palette[20]);
         Background = (System.Windows.Media.Brush)Resources["AppBg"];
         Foreground = (System.Windows.Media.Brush)Resources["TextColor"];
     }
@@ -1022,6 +1032,11 @@ public partial class MainWindow : Window
     {
         var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
         Resources[key] = new System.Windows.Media.SolidColorBrush(color);
+    }
+
+    private void SetColorResource(string key, string hex)
+    {
+        Resources[key] = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
     }
 
     private void RefreshSettingsControls()
