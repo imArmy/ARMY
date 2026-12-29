@@ -133,4 +133,26 @@ Get-ChildItem -LiteralPath (Join-Path $root 'launcher\\src') -Recurse -Filter '*
     Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
 }
 
+
+# Carry the ARMY brand and palette into the in-game F9/F10 overlay.
+$overlayBrandFiles = @(
+    'crates\\larp-overlay\\src\\perf\\draw.rs',
+    'crates\\larp-overlay\\src\\settings\\draw.rs',
+    'crates\\larp-overlay\\assets\\zh.tsv'
+)
+foreach ($relative in $overlayBrandFiles) {
+    $path = Join-Path $root $relative
+    $content = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+    $content = $content.Replace('Vodka Continued', 'ARMY').Replace('VODKA', 'ARMY')
+    Set-Content -LiteralPath $path -Value $content -Encoding UTF8
+}
+$overlayThemePath = Join-Path $root 'crates\\larp-overlay\\src\\theme.rs'
+$overlayTheme = Get-Content -LiteralPath $overlayThemePath -Raw -Encoding UTF8
+$overlayOld = @('0x2a0f45','0x34154f','0x431c5e','0x522570','0x57306f','0x8a5aa6','0xfff4e8','0xd9b6dd','0xb08cbd','0xffb64d','0x6ee7b0','0xffdf7a','0xff9aa8','0xff6f86','0x5b2180','0xe8437f','0xff9150')
+$overlayNew = @('0x090611','0x120b20','0x1b1030','0x281743','0x392653','0x69439a','0xf5edff','0xcbb8e8','0x9880b7','0xa56aff','0x65e6b1','0xffc66d','0xff718d','0xb58aff','0x1c0c36','0x55218a','0x9b55f5')
+for ($i = 0; $i -lt $overlayOld.Count; $i++) {
+    $overlayTheme = $overlayTheme.Replace($overlayOld[$i], $overlayNew[$i])
+}
+Set-Content -LiteralPath $overlayThemePath -Value $overlayTheme -Encoding UTF8
+
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
