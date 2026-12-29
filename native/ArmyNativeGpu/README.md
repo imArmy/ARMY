@@ -10,6 +10,7 @@ This module is the first original native component of ARMY Native. It creates a 
 - Empty command-list submission with fence signaling and bounded CPU wait.
 - Committed buffer-resource allocation on DEFAULT, UPLOAD and READBACK heaps.
 - CPU mapping and writes for UPLOAD buffers.
+- End-to-end GPU buffer roundtrip: upload heap → DEFAULT GPU resource → READBACK heap, with resource barriers, queue/fence synchronization, byte-for-byte verification and FNV-1a checksum.
 - Off-screen RGBA8 render target creation, RTV descriptor allocation, resource-state barriers, clear command, texture-to-readback copy and CPU pixel verification.
 - Opaque C ABI handles, HRESULT-based errors and an ABI smoke test.
 - Windows CI configuration/build/test integration.
@@ -27,6 +28,7 @@ The WARP test is skipped when the Windows runner does not expose a usable D3D12 
 - `ArmyNative_WriteUploadBuffer(buffer, data, size)`: map and write an UPLOAD buffer.
 - `ArmyNative_SubmitEmptyFrame(context, timeoutMs, &completedFence)`: submit an empty command list and wait for its fence.
 - `ArmyNative_RenderClearAndReadback(...)`: execute an off-screen RGBA8 clear, copy it to a readback buffer and return the first pixel for validation.
+- `ArmyNative_CopyBufferAndReadback(...)`: copy up to 64 MiB from CPU memory through a DEFAULT-heap GPU buffer to a READBACK buffer, verify every byte and return an FNV-1a checksum.
 - Destroy functions release opaque handles.
 
 All functions return 0 on success or a failing HRESULT represented as `int32_t`.

@@ -77,6 +77,29 @@ int main()
         return 7;
     }
 
+    std::vector<uint8_t> transferPayload(256u * 1024u);
+    for (size_t index = 0; index < transferPayload.size(); ++index)
+        transferPayload[index] = static_cast<uint8_t>((index * 37u + (index >> 8) + 0x5Au) & 0xFFu);
+
+    uint64_t expectedChecksum = 14695981039346656037ull;
+    for (const uint8_t value : transferPayload)
+    {
+        expectedChecksum ^= value;
+        expectedChecksum *= 1099511628211ull;
+    }
+
+    uint64_t actualChecksum = 0;
+    const int32_t transferResult = ArmyNative_CopyBufferAndReadback(
+        context, transferPayload.data(), transferPayload.size(), 10000, &actualChecksum);
+    if (transferResult != 0 || actualChecksum != expectedChecksum)
+    {
+        ArmyNative_DestroyBuffer(uploadBuffer);
+        ArmyNative_DestroyContext(context);
+        std::cerr << "D3D12 GPU buffer upload/copy/readback failed: " << transferResult
+                  << " checksum " << std::hex << actualChecksum << " expected " << expectedChecksum << "\n";
+        return 8;
+    }
+
     uint32_t firstPixel = 0;
     const int32_t renderResult = ArmyNative_RenderClearAndReadback(
         context, 64, 64, 0.25f, 0.5f, 0.75f, 1.0f, 10000, &firstPixel);
@@ -85,7 +108,7 @@ int main()
     if (renderResult != 0)
     {
         std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
-        return 8;
+        return 9;
     }
 
     const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
@@ -97,9 +120,9 @@ int main()
     {
         std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
                   << std::hex << firstPixel << "\n";
-        return 9;
+        return 10;
     }
 
-    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence and off-screen render/readback tests passed.\n";
+    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence, GPU buffer roundtrip and off-screen render/readback tests passed.\n";
     return 0;
 }

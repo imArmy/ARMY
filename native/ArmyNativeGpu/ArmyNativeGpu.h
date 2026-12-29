@@ -44,3 +44,13 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_RenderClearAndReadback(
     float alpha,
     uint32_t timeoutMs,
     uint32_t* firstPixelRgba);
+
+// Uploads CPU data, copies it through a DEFAULT-heap GPU buffer, copies it to a
+// READBACK buffer, waits for completion and verifies the returned bytes.
+// checksum is FNV-1a 64-bit over the bytes read back from the GPU.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_CopyBufferAndReadback(
+    ArmyNativeContext* context,
+    const void* sourceData,
+    uint64_t sizeBytes,
+    uint32_t timeoutMs,
+    uint64_t* checksum);
