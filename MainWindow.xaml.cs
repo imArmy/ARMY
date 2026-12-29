@@ -462,8 +462,10 @@ public partial class MainWindow : Window
         if (!await HasExpectedSha256Async(d3d12Path, d3d12Sha256)) missing.Add("Direct3D 12 (D3D12Core.dll: SHA-256 не совпал)");
         if (!await HasExpectedSha256Async(dlssPath, dlssSha256)) missing.Add("DLSS (nvngx_dlss.dll: SHA-256 не совпал)");
         var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        if (verifiedShaderDirectory is null ||
-            !Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).Any())
+        var verifiedShaderFiles = verifiedShaderDirectory is null
+            ? Array.Empty<string>()
+            : Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).ToArray();
+        if (verifiedShaderFiles.Length == 0)
             missing.Add("заменённые шейдеры (каталог shaders\\replace пуст или отсутствует)");
         if (!streamlineReady && !File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"))) missing.Add("Streamline");
         if (!fsrReady && !File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
@@ -474,8 +476,8 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("Проверка графических компонентов не пройдена: " + string.Join(", ", missing));
         File.WriteAllText(runtimeMarker, "Verified: Direct3D 12, replacement shaders, DLSS; optional runtimes present.");
         SidebarRuntimeText.Text = "Графические компоненты проверены";
-        ShaderStatusText.Text = $"Проверено: DirectX 12, шейдеры ({shaderFiles.Length} файлов), DLSS.";
-        WriteLog($"Graphics components verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders ({shaderFiles.Length} files).");
+        ShaderStatusText.Text = $"Проверено: DirectX 12, шейдеры ({verifiedShaderFiles.Length} файлов), DLSS.";
+        WriteLog($"Graphics components verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders ({verifiedShaderFiles.Length} files).");
     }
 
     private static async Task<bool> HasExpectedSha256Async(string path, string expectedSha256)
