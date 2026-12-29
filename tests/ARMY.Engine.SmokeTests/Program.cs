@@ -75,6 +75,34 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.IsAccessible(address, 128, GuestMemoryAccess.Read | GuestMemoryAccess.Write),
             "The default data region should permit reads and writes.");
     }),
+    ("Read and write typed little-endian guest values", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(GuestAddressSpace.PageSize);
+        memory.WriteUInt16(address, 0x1234);
+        memory.WriteUInt32(address + 2, 0x89ABCDEF);
+        memory.WriteUInt64(address + 6, 0x0123456789ABCDEF);
+        Assert(memory.ReadUInt16(address) == 0x1234, "UInt16 guest values must use little-endian encoding.");
+        Assert(memory.ReadUInt32(address + 2) == 0x89ABCDEF, "UInt32 guest values must use little-endian encoding.");
+        Assert(memory.ReadUInt64(address + 6) == 0x0123456789ABCDEF, "UInt64 guest values must use little-endian encoding.");
+    }),
+    ("Read bounded UTF-8 guest strings safely", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(GuestAddressSpace.PageSize);
+        memory.Write(address, System.Text.Encoding.UTF8.GetBytes("ARMY Native ✓\\0"));
+        Assert(memory.ReadNullTerminatedUtf8(address, 32) == "ARMY Native ✓",
+            "A valid null-terminated UTF-8 guest string should decode.");
+        var missingTerminator = false;
+        try { _ = memory.ReadNullTerminatedUtf8(address, 3); }
+        catch (InvalidDataException) { missingTerminator = true; }
+        Assert(missingTerminator, "A string without a terminator inside the limit must be rejected.");
+        var invalidUtf8 = false;
+        memory.Write(address + 64, new byte[] { 0xFF, 0x00 });
+        try { _ = memory.ReadNullTerminatedUtf8(address + 64, 2); }
+        catch (InvalidDataException) { invalidUtf8 = true; }
+        Assert(invalidUtf8, "Invalid UTF-8 guest strings must be rejected.");
+    }),
     ("Enforce guest memory permissions and W^X", () =>
     {
         var memory = new GuestAddressSpace();
