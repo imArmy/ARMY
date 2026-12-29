@@ -11,9 +11,9 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
         BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
-        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320);
-        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x328);
-        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x330);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
+        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x388);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x390);
         System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x350);
         System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
@@ -100,9 +100,9 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300); // OriginalFirstThunk.
         BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C); // Module name.
         BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310); // FirstThunk / IAT.
-        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x320); // Import-by-name RVA.
-        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x328); // Ordinal 7.
-        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x330); // End of lookup table.
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380); // Import-by-name RVA.
+        BitConverter.GetBytes(0x8000000000000007UL).CopyTo(bytes, 0x388); // Ordinal 7.
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x390); // End of lookup table.
         System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x350); // Hint.
         System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
