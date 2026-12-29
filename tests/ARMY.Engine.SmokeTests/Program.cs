@@ -56,7 +56,7 @@ var checks = new List<(string Name, Action Run)>
         File.WriteAllText(Path.Combine(gameDirectory, "GTA6.exe"), "game");
         var threw = false;
         try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory); }
-        catch (InvalidDataException ex) { threw = ex.Message.Contains("runtime", StringComparison.OrdinalIgnoreCase); }
+        catch (InvalidOperationException ex) { threw = ex.Message.Contains("runtime", StringComparison.OrdinalIgnoreCase); }
         Assert(threw, "Missing runtime executables must block launch-plan creation.");
     }),
     ("Keep ARMY Native non-launchable until implemented", () =>
