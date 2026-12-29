@@ -846,6 +846,16 @@ var checks = new List<(string Name, Action Run)>
         Assert(reclaimed.IsValid,
             "Destroying a guest buffer must release its accounting budget for later allocations.");
     }),
+    ("Enforce the guest GPU resource handle count limit", () =>
+    {
+        var commands = Enumerable.Range(1, GuestGpuCommandStream.MaximumResources + 1)
+            .Select(id => new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer,
+                Resource: (uint)id, Size: 1))
+            .ToArray();
+        var result = new GuestGpuCommandStream().Validate(commands);
+        Assert(!result.IsValid && result.Errors.Any(error => error.Contains("resource count")),
+            "The guest command validator must cap live resource handles.");
+    }),
     ("Reject null entries in guest GPU command streams", () =>
     {
         var result = new GuestGpuCommandStream().Validate(new GuestGpuCommand[] { null! });
