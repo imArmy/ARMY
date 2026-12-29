@@ -82,7 +82,7 @@ Set-Content -LiteralPath $i18nPath -Value $i18n -Encoding UTF8
 # Regenerate the actual Windows window/application icon from the ARMY helmet SVG.
 $magick = Get-Command magick -CommandType Application -ErrorAction SilentlyContinue
 if (-not $magick) { throw 'ImageMagick (magick.exe) is required to generate the ARMY Windows icon.' }
-& $magick.Source (Join-Path $root 'launcher\\public\\brand\\icon.svg') -background none -define icon:auto-resize=256,128,64,48,32,16 (Join-Path $root 'launcher\\src-tauri\\icons\\icon.ico')
+& $magick.Source (Join-Path $root 'launcher\\public\\brand\\icon.svg') -background none -define icon:auto-resize=256,128,64,48,32,16 (Join-Path $root 'launcher\src-tauri\icons\\icon.ico')
 if ($LASTEXITCODE -ne 0) { throw 'Failed to generate the ARMY Windows icon.' }
 
 
@@ -112,13 +112,13 @@ Set-Content -LiteralPath (Join-Path $root 'README.md') -Value $readme -Encoding 
 
 
 # Keep upstream self-updates disabled until ARMY publishes signed, tested releases.
-$platformPath = Join-Path $root 'launcher\\src-tauri\\src\\platform\\mod.rs'
+$platformPath = Join-Path $root 'launcher\src-tauri\src\\platform\\mod.rs'
 $platform = Get-Content -LiteralPath $platformPath -Raw -Encoding UTF8
 $platform = $platform.Replace('pub(crate) const UPDATES: bool = cfg!(windows);', 'pub(crate) const UPDATES: bool = false;')
 $platform = $platform.Replace('archive: "vodka-continued-win64.zip"', 'archive: "ARMY-Windows-x64.zip"')
 Set-Content -LiteralPath $platformPath -Value $platform -Encoding UTF8
 
-$mainRsPath = Join-Path $root 'launcher\\src-tauri\\src\\main.rs'
+$mainRsPath = Join-Path $root 'launcher\src-tauri\src\\main.rs'
 $mainRs = Get-Content -LiteralPath $mainRsPath -Raw -Encoding UTF8
 $mainRs = $mainRs.Replace('("project", "https://git.gtahub.st/ClemEsBot1/vodka-continued")', '("project", "https://github.com/imArmy/ARMY")')
 $mainRs = $mainRs.Replace('("releases", "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases")', '("releases", "https://github.com/imArmy/ARMY/releases")')
