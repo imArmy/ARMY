@@ -17,8 +17,6 @@ public partial class MainWindow : Window
     private readonly ArmyCore _armyCore = new();
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
-    private string _consoleProfile = "series-s";
-    private string _shaderPrepareMode = "balanced";
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
@@ -54,13 +52,6 @@ public partial class MainWindow : Window
         {
             var bounds = Forms.Screen.PrimaryScreen?.Bounds;
             var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
-            var recommendedConsole = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
-                ? "series-s" : "series-x";
-            var recommendedShaderMode = (snapshot.RamGb > 0 && snapshot.RamGb < 16) || (snapshot.VramGb > 0 && snapshot.VramGb < 8)
-                ? "fast"
-                : snapshot.RamGb >= 32 && snapshot.VramGb >= 12 ? "full" : "balanced";
-            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : recommendedConsole;
-            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : recommendedShaderMode;
             RefreshSettingsControls();
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
@@ -659,19 +650,10 @@ public partial class MainWindow : Window
     private void RefreshSettingsControls()
     {
         if (ConsoleProfileBox is null) return;
-        ConsoleProfileBox.SelectedIndex = _settings.ConsoleProfile switch { "series-s" => 1, "series-x" => 2, _ => 0 };
-        ShaderModeBox.SelectedIndex = _settings.ShaderPrepareMode switch { "fast" => 1, "balanced" => 2, "full" => 3, _ => 0 };
-        StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
-        CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
         FirstPersonModeBox.SelectedIndex = _settings.FirstPersonMode switch { "third-person" or "off" => 1, "first-person" or "on" => 2, _ => 0 };
         FirstPersonFovSlider.Value = Math.Clamp(_settings.FirstPersonFov, 70, 120);
         UpdateFirstPersonFovLabel();
-        CustomEnvironmentBox.Text = string.Join(Environment.NewLine, _settings.CustomEnvironment.Select(pair => pair.Key + "=" + pair.Value));
-        AliasShareCheck.IsChecked = _settings.AliasShare;
-        TrimPagesCheck.IsChecked = _settings.TrimEmptyPages;
-        HitchLogCheck.IsChecked = _settings.LogHitchDetail;
-        ThreadCpuCheck.IsChecked = _settings.LogThreadCpu;
     }
 
     private void SaveAdvancedSettings_Click(object sender, RoutedEventArgs e)
@@ -685,18 +667,6 @@ public partial class MainWindow : Window
                 _ => "default"
             };
             _settings.FirstPersonFov = (int)Math.Round(FirstPersonFovSlider.Value);
-
-            // Clear legacy third-party runtime settings during migration.
-            _settings.ConsoleProfile = "auto";
-            _settings.ShaderPrepareMode = "auto";
-            _settings.StreamBudgetMb = 0;
-            _settings.CardBudgetMb = 0;
-            _settings.ComputeRun = 0;
-            _settings.AliasShare = false;
-            _settings.TrimEmptyPages = false;
-            _settings.LogHitchDetail = false;
-            _settings.LogThreadCpu = false;
-            _settings.CustomEnvironment.Clear();
 
             SaveSettings();
             StatusText.Text = "Настройки камеры ARMY сохранены.";
@@ -921,17 +891,7 @@ public partial class MainWindow : Window
         public string? SaveDirectory { get; set; }
         public string ActiveSaveProfile { get; set; } = "Основное";
         public string Theme { get; set; } = "Violet Night";
-        public string ConsoleProfile { get; set; } = "auto";
-        public string ShaderPrepareMode { get; set; } = "auto";
-        public int StreamBudgetMb { get; set; }
-        public int CardBudgetMb { get; set; }
-        public int ComputeRun { get; set; }
         public string FirstPersonMode { get; set; } = "default";
         public int FirstPersonFov { get; set; } = 100;
-        public bool AliasShare { get; set; } = true;
-        public bool TrimEmptyPages { get; set; } = true;
-        public bool LogHitchDetail { get; set; }
-        public bool LogThreadCpu { get; set; }
-        public Dictionary<string, string> CustomEnvironment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
