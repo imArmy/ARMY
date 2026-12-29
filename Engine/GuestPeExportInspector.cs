@@ -140,8 +140,17 @@ public sealed class GuestPeExportInspector
 
                 var forwarded = functionRva >= exportRva &&
                                 (ulong)functionRva < (ulong)exportRva + exportSize;
-                if (!forwarded && !IsMappedRva(functionRva, 1, sizeOfHeaders, sections))
+                if (forwarded)
+                {
+                    if (!TryReadAsciiZ(data, functionRva, sizeOfHeaders, sections, out var forwarder) ||
+                        (ulong)functionRva + (uint)forwarder.Length + 1 > (ulong)exportRva + exportSize ||
+                        !IsValidForwarder(forwarder))
+                        return Failure("A forwarded export has an invalid or unterminated forwarder string.");
+                }
+                else if (!IsMappedRva(functionRva, 1, sizeOfHeaders, sections))
+                {
                     return Failure("An exported function RVA points outside mapped PE sections.");
+                }
 
                 if ((ulong)ordinalBase + index > ushort.MaxValue)
                     return Failure("The export ordinal range exceeds the supported 16-bit bounds.");
@@ -200,6 +209,17 @@ public sealed class GuestPeExportInspector
             if (item > 0x7F)
                 return false;
         value = Encoding.ASCII.GetString(bytes);
+        return true;
+    }
+
+    private static bool IsValidForwarder(string value)
+    {
+        var separator = value.LastIndexOf('.');
+        if (separator <= 0 || separator == value.Length - 1)
+            return false;
+        foreach (var character in value)
+            if (char.IsWhiteSpace(character) || character < 0x21 || character > 0x7E)
+                return false;
         return true;
     }
 
