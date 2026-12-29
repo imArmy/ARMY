@@ -28,14 +28,14 @@
 <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel><TextBlock Text="ARMY PERFORMANCE CENTER  /  01" Style="{StaticResource Eyebrow}" Foreground="#C5AEFF"/>
 <TextBlock Text="Настрой систему под свою видеокарту" FontSize="21" FontWeight="Bold" Margin="0,7,0,5"/>
-<TextBlock Text="Выбери стартовый профиль VRAM. Он задаёт совместимый профиль консоли и режим подготовки шейдеров; точная производительность зависит от игры и оборудования." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" MaxWidth="680" LineHeight="17"/>
+<TextBlock Text="Выбери стартовый профиль VRAM. Профили 4 и 6 ГБ экспериментальные и ниже официального требования runtime; 8 ГБ — минимальный заявленный класс. Сам пресет не гарантирует запуск или заданный FPS." Foreground="#B8B0C8" FontSize="11" TextWrapping="Wrap" MaxWidth="680" LineHeight="17"/>
 </StackPanel><Border Grid.Column="1" Background="#2A2040" CornerRadius="12" Padding="14" VerticalAlignment="Center"><StackPanel><TextBlock Text="QUICK PRESETS" Foreground="#C5AEFF" FontSize="9" FontWeight="Bold"/><TextBlock Text="4 / 6 / 8 / 12+ GB" Foreground="#F5F2FA" FontSize="14" FontWeight="Bold" Margin="0,5,0,0"/></StackPanel></Border>
 </Grid></Border>
 <Border Background="#12111A" BorderBrush="#332B46" BorderThickness="1" CornerRadius="15" Padding="18" Margin="0,0,0,16">
 <StackPanel><TextBlock Text="БЫСТРЫЙ ВЫБОР ПРОФИЛЯ" Style="{StaticResource Eyebrow}"/>
 <UniformGrid Columns="4" Margin="0,12,0,0">
-<Button Content="4 GB  /  SAFE" Tag="4" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="#211B30"/>
-<Button Content="6 GB  /  LOW" Tag="6" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="#211B30"/>
+<Button Content="4 GB  /  EXPERIMENTAL" Tag="4" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="#211B30"/>
+<Button Content="6 GB  /  EXPERIMENTAL" Tag="6" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="#211B30"/>
 <Button Content="8 GB  /  BALANCED" Tag="8" Click="ApplyMemoryPreset_Click" Margin="0,0,8,0" Padding="8,14" Background="#302347" BorderBrush="#8D65D1"/>
 <Button Content="12+ GB  /  HIGH" Tag="12" Click="ApplyMemoryPreset_Click" Padding="8,14" Background="#211B30"/>
 </UniformGrid>
