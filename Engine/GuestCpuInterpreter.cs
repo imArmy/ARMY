@@ -25,11 +25,11 @@ public sealed record GuestCpuRunResult(
 
 /// <summary>
 /// Deliberately small, fail-closed AMD64 interpreter foundation. It supports
-/// selected REX.W MOV, bounded register and memory addressing, selected 64-bit
-/// integer operations, stack instructions, conditional/unconditional branches,
-/// relative CALL, and RET. It is not a complete x64 CPU: byte/word/dword
-/// arithmetic, SIMD/FPU, exceptions, interrupts, syscalls and OS services remain
-/// unsupported.
+/// a bounded subset of 32/64-bit MOV, selected integer ALU operations, limited
+/// SIB/displacement/RIP-relative MOV and LEA, stack instructions, conditional
+/// and unconditional branches, relative CALL, and RET. It is not a complete
+/// x64 CPU or operating-system emulator; SIMD/FPU, exceptions, interrupts,
+/// syscalls and most instruction encodings remain unsupported.
 /// </summary>
 public sealed class GuestCpuInterpreter
 {
