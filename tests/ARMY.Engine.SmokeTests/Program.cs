@@ -824,6 +824,34 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count >= 3,
             "Invalid handles, wrong states and out-of-range operations must be rejected.");
     }),
+    ("Bound aggregate guest GPU buffer memory and release budget on destroy", () =>
+    {
+        var stream = new GuestGpuCommandStream();
+        var overBudget = stream.Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: GuestGpuCommandStream.MaximumBufferBytes),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 2, Size: GuestGpuCommandStream.MaximumBufferBytes),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 3, Size: 1)
+        });
+        Assert(!overBudget.IsValid && overBudget.Errors.Any(error => error.Contains("total guest buffer allocation")),
+            "The aggregate guest allocation budget must reject allocations beyond the configured cap.");
+
+        var reclaimed = stream.Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: GuestGpuCommandStream.MaximumBufferBytes),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 2, Size: GuestGpuCommandStream.MaximumBufferBytes),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 1),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 3, Size: GuestGpuCommandStream.MaximumBufferBytes)
+        });
+        Assert(reclaimed.IsValid,
+            "Destroying a guest buffer must release its accounting budget for later allocations.");
+    }),
+    ("Reject null entries in guest GPU command streams", () =>
+    {
+        var result = new GuestGpuCommandStream().Validate(new GuestGpuCommand[] { null! });
+        Assert(!result.IsValid && result.Errors.Any(error => error.Contains("entry is null")),
+            "A malformed stream containing a null command must fail validation instead of throwing.");
+    }),
     ("Reject zero-sized and oversized guest GPU allocations", () =>
     {
         var stream = new GuestGpuCommandStream();
