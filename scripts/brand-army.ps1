@@ -85,4 +85,29 @@ if (-not $magick) { throw 'ImageMagick (magick.exe) is required to generate the 
 & $magick.Source (Join-Path $root 'launcher\\public\\brand\\icon.svg') -background none -define icon:auto-resize=256,128,64,48,32,16 (Join-Path $root 'launcher\\src-tauri\\icons\\icon.ico')
 if ($LASTEXITCODE -ne 0) { throw 'Failed to generate the ARMY Windows icon.' }
 
+
+# Replace the source README in the distributable with ARMY-specific setup guidance.
+$readme = @'
+# ARMY — Windows Game Launcher
+
+ARMY is a community-branded launcher and runtime distribution based on Vodka Continued 1.1.3. It is not affiliated with Rockstar Games or Take-Two Interactive.
+
+## Install
+1. Extract the entire archive to a writable folder.
+2. Keep all folders (especially native and shader-replace) beside the executables.
+3. Start ARMY.exe.
+4. Select your legally obtained supported game installation in the launcher and follow its preparation checks.
+
+The runtime executable is retained under its required upstream filename vodka-continued.exe because the launcher and runtime use that fixed internal path. It is an implementation file, not the product name.
+
+## System
+Windows 11 x64, supported DirectX 12 GPU and current drivers. The optional native renderer requires a supported RTX 30+ or Radeon RX 7000+ class GPU and the exact supported game build; it is experimental. The default renderer remains available when native renderer prerequisites are not met. No FPS guarantee is made.
+
+## Credits and license
+This distribution includes modified source from Vodka Continued and its contributors, licensed under GPL-3.0-or-later. Upstream: https://git.gtahub.st/ClemEsBot1/vodka-continued
+Community source mirror: https://github.com/tomchali/vodka-continued-zh
+See LICENSE, native/NOTICE.md, native/CREDITS.md and native/THIRD-PARTY-LICENSES.txt for required notices. Corresponding modified source is provided in the ARMY repository and its pinned source submodule.
+'@
+Set-Content -LiteralPath (Join-Path $root 'README.md') -Value $readme -Encoding UTF8
+
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
