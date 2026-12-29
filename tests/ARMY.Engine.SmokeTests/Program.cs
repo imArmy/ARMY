@@ -922,7 +922,7 @@ var checks = new List<(string Name, Action Run)>
             0xBB, 0x01, 0, 0, 0,         // MOV EBX, 1
             0x48, 0x89, 0xC1,            // MOV RCX, RAX
             0x01, 0xD8,                  // ADD EAX, EBX
-            0x74, 0x02,                  // JZ +2 (skip NOP)
+            0x74, 0x01,                  // JZ +1 (skip NOP)
             0x90,                        // NOP
             0xC3                         // RET
         });
