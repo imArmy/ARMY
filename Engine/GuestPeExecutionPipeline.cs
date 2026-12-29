@@ -44,7 +44,7 @@ public sealed class GuestPeExecutionPipeline
         var baselineAllocatedBytes = memory.AllocatedBytes;
         var mapping = _mapper.Map(peFile, memory, loadAddress);
         if (!mapping.Success || mapping.Image is null)
-            return new(false, null, null, memory.AllocatedBytes == 0,
+            return new(false, null, null, memory.AllocatedBytes == baselineAllocatedBytes,
                 mapping.Errors, mapping.Limitations);
 
         var image = mapping.Image;
