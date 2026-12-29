@@ -339,6 +339,10 @@ int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeout
     if (FAILED(hr)) return static_cast<int32_t>(hr);
     if (context->fence->GetCompletedValue() < fenceValue)
     {
+        // A previous timed-out wait may have signaled this auto-reset event later.
+        // Reset before registering the new fence target to avoid a stale wake-up.
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
         hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
         if (FAILED(hr)) return static_cast<int32_t>(hr);
         const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
