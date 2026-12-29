@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace ARMY.Engine;
 
 public sealed record GraphicsComponentDescriptor(
