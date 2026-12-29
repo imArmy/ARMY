@@ -376,6 +376,55 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     }),
+    ("Create a Windows x64 guest thread context and stack", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute, "guest-code");
+        using (var thread = GuestThreadContext.Create(memory, code,
+            new ulong[] { 11, 22, 33, 44, 55, 66 }))
+        {
+            var cpu = thread.Cpu;
+            Assert(cpu.Rip == code, "Guest RIP must point to the executable entry point.");
+            Assert(cpu.Rcx == 11 && cpu.Rdx == 22 && cpu.R8 == 33 && cpu.R9 == 44,
+                "The first four Windows x64 integer arguments must use RCX, RDX, R8 and R9.");
+            Assert(cpu.Rsp % 16 == 8, "The initial Windows x64 guest RSP must be 8 modulo 16.");
+            Assert(memory.ReadUInt64(cpu.Rsp) == GuestThreadContext.ReturnSentinel,
+                "The guest stack must contain the reserved return sentinel.");
+            Assert(memory.ReadUInt64(cpu.Rsp + 8) == 0 &&
+                   memory.ReadUInt64(cpu.Rsp + 16) == 0 &&
+                   memory.ReadUInt64(cpu.Rsp + 24) == 0 &&
+                   memory.ReadUInt64(cpu.Rsp + 32) == 0,
+                "The Windows x64 32-byte shadow space must be initialized.");
+            Assert(memory.ReadUInt64(cpu.Rsp + 40) == 55 &&
+                   memory.ReadUInt64(cpu.Rsp + 48) == 66,
+                "Arguments after the fourth must be placed on the guest stack.");
+            Assert(cpu.Rflags == 0x202, "The initial guest flags must use the documented baseline.");
+            Assert(memory.IsAccessible(thread.StackBase, thread.StackSize, GuestMemoryAccess.Read | GuestMemoryAccess.Write),
+                "The guest stack must be readable and writable.");
+        }
+        Assert(memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "Disposing the guest thread must release its stack without freeing guest code.");
+    }),
+    ("Reject guest thread bootstrap at a non-executable entry point", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var data = memory.Allocate(GuestAddressSpace.PageSize);
+        var rejected = false;
+        try { using var _ = GuestThreadContext.Create(memory, data); }
+        catch (InvalidOperationException) { rejected = true; }
+        Assert(rejected && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "A non-executable entry point must be rejected without allocating a stack.");
+    }),
+    ("Reject oversized guest thread argument lists", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        var rejected = false;
+        try { using var _ = GuestThreadContext.Create(memory, code, Enumerable.Repeat(1UL, GuestThreadContext.MaximumIntegerArguments + 1).ToArray()); }
+        catch (ArgumentOutOfRangeException) { rejected = true; }
+        Assert(rejected && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "Oversized argument lists must be rejected before stack allocation.");
+    }),
     ("Toggle camera perspective with F7 without a third-party runtime", () =>
     {
         var camera = new ArmyCameraController();
