@@ -528,6 +528,8 @@ public partial class MainWindow : Window
         if (_settings.LogHitchDetail) startInfo.Environment["LARP_LOG_HITCH_DETAIL"] = "1";
         if (_settings.LogThreadCpu) startInfo.Environment["LARP_LOG_THREAD_CPU"] = "1";
         if (_settings.ComputeRun > 0) startInfo.Environment["LARP_COMPUTE_RUN"] = _settings.ComputeRun.ToString();
+        foreach (var pair in _settings.CustomEnvironment)
+            startInfo.Environment[pair.Key] = pair.Value;
 
         var mfg = Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll");
         if (File.Exists(mfg)) startInfo.Environment["LARP_MFG_UNLOCKER"] = mfg;
@@ -726,6 +728,7 @@ public partial class MainWindow : Window
         StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
         CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
+        CustomEnvironmentBox.Text = string.Join(Environment.NewLine, _settings.CustomEnvironment.Select(pair => pair.Key + "=" + pair.Value));
         AliasShareCheck.IsChecked = _settings.AliasShare;
         TrimPagesCheck.IsChecked = _settings.TrimEmptyPages;
         HitchLogCheck.IsChecked = _settings.LogHitchDetail;
@@ -742,9 +745,9 @@ public partial class MainWindow : Window
             {
                 1 => "1280x720", 2 => "1600x900", 3 => "1920x1080", 4 => "2560x1440", 5 => "3840x2160", _ => "auto"
             };
-            _settings.FrameRate = FrameRateBox.SelectedItem?.ToString() switch
+            _settings.FrameRate = FrameRateBox.SelectedIndex switch
             {
-                "30 FPS" => "30", "90 FPS" => "90", "120 FPS" => "120", "144 FPS" => "144", "Без ограничения" => "0", _ => "60"
+                0 => "30", 2 => "90", 3 => "120", 4 => "144", 5 => "0", _ => "60"
             };
             _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
             _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
@@ -753,6 +756,18 @@ public partial class MainWindow : Window
             _settings.TrimEmptyPages = TrimPagesCheck.IsChecked == true;
             _settings.LogHitchDetail = HitchLogCheck.IsChecked == true;
             _settings.LogThreadCpu = ThreadCpuCheck.IsChecked == true;
+            var customEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var line in CustomEnvironmentBox.Text.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var separator = line.IndexOf('=');
+                if (separator <= 0) throw new InvalidDataException("Переменные среды указываются в формате LARP_NAME=значение.");
+                var key = line[..separator].Trim();
+                var value = line[(separator + 1)..].Trim();
+                if (!Regex.IsMatch(key, @"^LARP_[A-Z0-9_]+$", RegexOptions.IgnoreCase) || value.Length > 512)
+                    throw new InvalidDataException("Разрешены только переменные LARP_* и значения до 512 символов.");
+                customEnvironment[key] = value;
+            }
+            _settings.CustomEnvironment = customEnvironment;
             SaveSettings();
             _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : _consoleProfile;
             _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : _shaderPrepareMode;
@@ -844,5 +859,6 @@ public partial class MainWindow : Window
         public bool TrimEmptyPages { get; set; } = true;
         public bool LogHitchDetail { get; set; }
         public bool LogThreadCpu { get; set; }
+        public Dictionary<string, string> CustomEnvironment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 }
