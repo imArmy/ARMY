@@ -121,7 +121,7 @@ jobs:
 
           Требуется Windows 11 x64 и совместимая видеокарта DirectX 12. Экспериментальный native renderer поддерживает только указанные в документации конфигурации и версии игры; обычный renderer остаётся резервным вариантом. Производительность и FPS заранее не гарантируются.
 
-          В сборку включён изменённый код Vodka Continued под GPL-3.0-or-later. Основа проекта: Vodka Continued (GPL-3.0-or-later), исходники и сведения об авторах сохранены в LICENSE и THIRD-PARTY-LICENSES
+          В сборке используются сторонние компоненты с открытыми лицензиями. Полные сведения об исходных проектах, авторах и условиях распространения сохранены в LICENSE и THIRD-PARTY-LICENSES.
           Сведения об авторах, лицензии и сторонних компонентах находятся в LICENSE, native/NOTICE.md, native/CREDITS.md и native/THIRD-PARTY-LICENSES.txt.
           '@ | Set-Content -LiteralPath (Join-Path $stage 'README_RU.txt') -Encoding UTF8
           @'
