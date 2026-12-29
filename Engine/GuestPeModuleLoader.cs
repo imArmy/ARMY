@@ -82,6 +82,7 @@ public sealed class GuestPeModuleLoader
             return new(false, null, mapping.Errors, mapping.Limitations);
 
         var image = mapping.Image;
+        var registrationAdded = false;
         try
         {
             var inspection = _inspector.Inspect(peFile);
@@ -100,6 +101,7 @@ public sealed class GuestPeModuleLoader
                     mapping.Limitations.Concat(inspection.Limitations)
                         .Concat(registration.Limitations).ToArray());
             }
+            registrationAdded = true;
 
             return new(true,
                 new GuestLoadedPeModule(moduleName, image, resolver),
@@ -110,7 +112,8 @@ public sealed class GuestPeModuleLoader
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
                                    OutOfMemoryException or AccessViolationException or OverflowException)
         {
-            resolver.UnregisterModule(moduleName);
+            if (registrationAdded)
+                resolver.UnregisterModule(moduleName);
             image.Unmap();
             return Failure("Guest PE module loading failed safely: " + ex.Message);
         }
