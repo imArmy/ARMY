@@ -3,6 +3,8 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using System.Management;
+using MessageBox = System.Windows.MessageBox;
 using Forms = System.Windows.Forms;
 
 namespace ARMY;
@@ -26,7 +28,117 @@ public partial class MainWindow : Window
                 : "Игра обнаружена: " + Path.GetFileName(found);
         }
         WriteLog("ARMY started.");
+        _ = RefreshSystemRecommendationsAsync();
     }
+
+    private async Task RefreshSystemRecommendationsAsync()
+    {
+        RecommendationTitleText.Text = "Анализируем компьютер…";
+        RecommendationDetailsText.Text = "Считываем характеристики системы. Это может занять несколько секунд.";
+        try
+        {
+            var width = (int)Math.Round(SystemParameters.PrimaryScreenWidth);
+            var height = (int)Math.Round(SystemParameters.PrimaryScreenHeight);
+            var snapshot = await Task.Run(() => ReadSystemSnapshot(width, height));
+            SystemCpuText.Text = snapshot.Cpu;
+            SystemGpuText.Text = snapshot.Gpu;
+            SystemRamText.Text = snapshot.Ram;
+            SystemDisplayText.Text = snapshot.Display;
+            RecommendationTitleText.Text = snapshot.Profile;
+            RecommendationDetailsText.Text = snapshot.Advice;
+            WriteLog("System analysis completed: " + snapshot.Profile);
+        }
+        catch (Exception ex)
+        {
+            RecommendationTitleText.Text = "Не удалось завершить анализ";
+            RecommendationDetailsText.Text = "Проверь доступ к системной информации Windows и нажми «Повторить анализ». " + ex.Message;
+            WriteLog("System analysis failed: " + ex);
+        }
+    }
+
+    private static SystemSnapshot ReadSystemSnapshot(int displayWidth, int displayHeight)
+    {
+        string cpu = "Не удалось определить";
+        string gpu = "Не удалось определить";
+        int cores = 0;
+        double ramGb = 0;
+        double vramGb = 0;
+
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT Name, NumberOfCores FROM Win32_Processor");
+            foreach (ManagementObject item in searcher.Get())
+            {
+                cpu = Convert.ToString(item["Name"])?.Trim() ?? cpu;
+                cores += Convert.ToInt32(item["NumberOfCores"] ?? 0);
+            }
+        }
+        catch { }
+
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT Name, AdapterRAM FROM Win32_VideoController");
+            foreach (ManagementObject item in searcher.Get())
+            {
+                var name = Convert.ToString(item["Name"])?.Trim();
+                if (!string.IsNullOrWhiteSpace(name) && gpu == "Не удалось определить") gpu = name;
+                try
+                {
+                    var bytes = Convert.ToUInt64(item["AdapterRAM"] ?? 0);
+                    var current = bytes / 1024d / 1024d / 1024d;
+                    if (current > vramGb && current < 256) vramGb = current;
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
+            foreach (ManagementObject item in searcher.Get())
+            {
+                ramGb = Convert.ToDouble(item["TotalPhysicalMemory"] ?? 0) / 1024d / 1024d / 1024d;
+                break;
+            }
+        }
+        catch { }
+
+        var display = displayWidth > 0 && displayHeight > 0 ? $"{displayWidth} × {displayHeight}" : "Не удалось определить";
+        var ramText = ramGb > 0 ? $"{ramGb:0} ГБ" : "Не удалось определить";
+        var gpuText = vramGb >= 1 ? $"{gpu} · около {vramGb:0} ГБ видеопамяти" : gpu + " · объём видеопамяти не определён";
+
+        string profile;
+        string advice;
+        if ((ramGb > 0 && ramGb < 12) || (vramGb > 0 && vramGb < 6))
+        {
+            profile = "Профиль: производительность";
+            advice = "Начни с 1080p или ниже, низких/средних пресетов, отключённой трассировки лучей и масштабирования Balanced/Performance. Повышай качество по одному параметру, контролируя плавность и использование видеопамяти.";
+        }
+        else if (ramGb >= 32 && vramGb >= 12 && cores >= 8)
+        {
+            profile = "Профиль: высокое качество";
+            advice = "Система имеет хороший запас по памяти и числу ядер. Для требовательных игр можно начать с 1440p и высокого пресета; трассировку лучей включать постепенно и проверять производительность.";
+        }
+        else
+        {
+            profile = "Профиль: сбалансированный";
+            advice = vramGb > 0 && vramGb <= 8
+                ? "Рекомендуемая отправная точка для требовательных игр: 1080p, средние настройки, текстуры средние или высокие по фактическому расходу VRAM, трассировка лучей выключена, DLSS/FSR в режиме Quality или Balanced при необходимости."
+                : "Рекомендуемая отправная точка для требовательных игр: 1080p, средне-высокие настройки, трассировка лучей выключена до проверки FPS. Если игра поддерживает DLSS/FSR, начни с Quality и сравни плавность.";
+        }
+
+        if (ramGb > 0 && ramGb < 16)
+            advice += " Оперативная память ограничена: закрой тяжёлые фоновые приложения перед запуском.";
+        else if (ramGb >= 16 && ramGb < 24)
+            advice += " Для стабильности оставь запас оперативной памяти и не запускай много тяжёлых приложений одновременно.";
+
+        advice += Environment.NewLine + Environment.NewLine
+            + "Это общая оценка железа, а не проверенный профиль GTA VI: официальные PC-настройки и фактическую совместимость ARMY пока не подтверждает. Рекомендации не меняют настройки Windows или игры автоматически.";
+        return new SystemSnapshot(cpu, gpuText, ramText, display, profile, advice);
+    }
+
+    private sealed record SystemSnapshot(string Cpu, string Gpu, string Ram, string Display, string Profile, string Advice);
 
     private void LoadSettings()
     {
@@ -192,6 +304,7 @@ public partial class MainWindow : Window
     private void Home_Click(object sender, RoutedEventArgs e) => ShowView("home");
     private void Saves_Click(object sender, RoutedEventArgs e) => ShowView("saves");
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowView("settings");
+    private async void RefreshSystem_Click(object sender, RoutedEventArgs e) => await RefreshSystemRecommendationsAsync();
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Maximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
