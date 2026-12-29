@@ -55,6 +55,19 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_CopyBufferAndReadback(
     uint32_t timeoutMs,
     uint64_t* checksum);
 
+// Copies a validated range between caller-owned GPU buffers, reads the destination
+// range back and returns its FNV-1a checksum. Source must be UPLOAD or DEFAULT;
+// destination must be DEFAULT. The operation is synchronous unless it times out.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_CopyBufferRegionAndReadback(
+    ArmyNativeContext* context,
+    ArmyNativeBuffer* source,
+    ArmyNativeBuffer* destination,
+    uint64_t sourceOffset,
+    uint64_t destinationOffset,
+    uint64_t sizeBytes,
+    uint32_t timeoutMs,
+    uint64_t* checksum);
+
 // Compiles and dispatches ARMY's built-in deterministic compute shader.
 // The shader writes (elementIndex * 3 + 7) into a UAV buffer; the function
 // copies the result to READBACK memory, verifies every value and returns FNV-1a.
