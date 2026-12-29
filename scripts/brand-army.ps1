@@ -583,6 +583,262 @@ $nativeReadmeText = $nativeReadmeText.Replace('Vodka Continued', 'ARMY')
 $nativeReadmeText = $nativeReadmeText.Replace('vodka-continued', 'army-core')
 Set-Content -LiteralPath $nativeReadmePath -Value $nativeReadmeText -Encoding UTF8
 
+
+
+# ARMY: real VRAM budgets and Cyrillic fallback.
+# The overlay's Outfit + Noto Sans SC fonts do not cover Cyrillic; use the
+# SIL Open Font License Noto Sans fallback for Russian glyphs.
+$armyCyrillicFont = Join-Path $root 'crates\larp-overlay\assets\NotoSans-Regular.ttf'
+$armyCyrillicLicense = Join-Path $root 'crates\larp-overlay\assets\FONT-OFL-NotoSans.txt'
+Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf' -OutFile $armyCyrillicFont -TimeoutSec 90
+Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt' -OutFile $armyCyrillicLicense -TimeoutSec 90
+if ((Get-Item -LiteralPath $armyCyrillicFont).Length -lt 100000 -or (Get-Item -LiteralPath $armyCyrillicLicense).Length -lt 1000) {
+    throw 'The Noto Sans Cyrillic font or its OFL license download is incomplete.'
+}
+
+$overlayTextPath = Join-Path $root 'crates\larp-overlay\src\text.rs'
+$overlayText = Get-Content -LiteralPath $overlayTextPath -Raw -Encoding UTF8
+$oldCjkFont = @'
+pub(super) fn cjk_font() -> &'static FontRef<'static> {
+    static FONT: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+        FontRef::try_from_slice(include_bytes!("../assets/NotoSansSC.ttf")).expect("embedded CJK font")
+    });
+    &FONT
+}
+'@
+$newCjkFont = @'
+pub(super) fn cjk_font() -> &'static FontRef<'static> {
+    static FONT: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+        FontRef::try_from_slice(include_bytes!("../assets/NotoSansSC.ttf")).expect("embedded CJK font")
+    });
+    &FONT
+}
+
+/// Noto Sans with Cyrillic glyphs, embedded under the SIL Open Font License.
+pub(super) fn cyrillic_font() -> &'static FontRef<'static> {
+    static FONT: LazyLock<FontRef<'static>> = LazyLock::new(|| {
+        FontRef::try_from_slice(include_bytes!("../assets/NotoSans-Regular.ttf")).expect("embedded Cyrillic font")
+    });
+    &FONT
+}
+'@
+if (-not $overlayText.Contains($oldCjkFont)) { throw 'Could not locate the overlay CJK font declaration.' }
+$overlayText = $overlayText.Replace($oldCjkFont, $newCjkFont)
+$nl = [Environment]::NewLine
+$overlayText = $overlayText.Replace("    cjk: '&static FontRef<'static>," + $nl + "    unit:", "    cjk: '&static FontRef<'static>," + $nl + "    cyrillic: '&static FontRef<'static>," + $nl + "    unit:")
+$overlayText = $overlayText.Replace("    previous: Option<(bool, GlyphId)>,", "    previous: Option<(u8, GlyphId)>,")
+$overlayText = $overlayText.Replace("            cjk: cjk_font()," + $nl + "            unit:", "            cjk: cjk_font()," + $nl + "            cyrillic: cyrillic_font()," + $nl + "            unit:")
+$oldPush = @'
+    fn push(&mut self, c: char) -> (GlyphId, bool, f32) {
+        // Outfit first; CJK ideographs and full-width punctuation fall back to
+        // Noto Sans SC. ASCII letters, digits and Outfit's own symbols keep
+        // their kerning and advances exactly as before.
+        let (id, cjk) = if c.is_ascii_digit() {
+            (self.weight.digits[usize::from(c as u8 - b'0')], false)
+        } else if let Some(id) = glyph_of(&self.weight.font, c) {
+            (id, false)
+        } else if let Some(id) = glyph_of(self.cjk, c) {
+            (id, true)
+        } else {
+            (self.weight.glyph(c), false)
+        };
+        if let Some((was_cjk, previous)) = self.previous.replace((cjk, id)) {
+            if !cjk && !was_cjk {
+                self.advance += self.weight.kern.get(&(previous, id)).unwrap_or(&0.0) + self.tracking;
+            }
+        }
+        let x = self.width();
+        self.advance += if cjk {
+            // Noto's units per em is 1000, same as Outfit; use its advance.
+            self.cjk.h_advance_unscaled(id)
+        } else {
+            self.weight.font.h_advance_unscaled(id)
+        };
+        (id, cjk, x)
+    }
+'@
+$newPush = @'
+    fn push(&mut self, c: char) -> (GlyphId, u8, f32) {
+        // 0: Outfit, 1: Noto Sans SC, 2: Noto Sans Cyrillic.
+        // Keep the original Outfit face for all glyphs it contains.
+        let (id, fallback) = if c.is_ascii_digit() {
+            (self.weight.digits[usize::from(c as u8 - b'0')], 0)
+        } else if let Some(id) = glyph_of(&self.weight.font, c) {
+            (id, 0)
+        } else if let Some(id) = glyph_of(self.cjk, c) {
+            (id, 1)
+        } else if let Some(id) = glyph_of(self.cyrillic, c) {
+            (id, 2)
+        } else {
+            (self.weight.glyph(c), 0)
+        };
+        if let Some((previous_fallback, previous)) = self.previous.replace((fallback, id)) {
+            if fallback == 0 && previous_fallback == 0 {
+                self.advance += self.weight.kern.get(&(previous, id)).unwrap_or(&0.0) + self.tracking;
+            }
+        }
+        let x = self.width();
+        self.advance += match fallback {
+            1 => self.cjk.h_advance_unscaled(id),
+            2 => self.cyrillic.h_advance_unscaled(id),
+            _ => self.weight.font.h_advance_unscaled(id),
+        };
+        (id, fallback, x)
+    }
+'@
+if (-not $overlayText.Contains($oldPush)) { throw 'Could not locate the overlay glyph fallback function.' }
+$overlayText = $overlayText.Replace($oldPush, $newPush)
+$overlayText = $overlayText.Replace("let font = if key.cjk { cjk_font() } else { &key.face.weight().font };", "let font = match key.fallback { 1 => cjk_font(), 2 => cyrillic_font(), _ => &key.face.weight().font };")
+$overlayText = $overlayText.Replace("    cjk: bool," + $nl + "}", "    fallback: u8," + $nl + "}")
+$overlayText = $overlayText.Replace("let (glyph, cjk, offset) = pen.push(c);", "let (glyph, fallback, offset) = pen.push(c);")
+$overlayText = $overlayText.Replace("                cjk," + $nl + "            };", "                fallback," + $nl + "            };")
+if ($overlayText.Contains("key.cjk") -or $overlayText.Contains("cjk: bool") -or $overlayText.Contains("(GlyphId, bool, f32)")) {
+    throw 'Cyrillic font integration left an obsolete boolean glyph selector in text.rs.'
+}
+if (-not $overlayText.Contains('include_bytes!("../assets/NotoSans-Regular.ttf")') -or -not $overlayText.Contains('self.cyrillic.h_advance_unscaled(id)')) {
+    throw 'Cyrillic font integration did not apply completely.'
+}
+$oldTest = @'
+    #[test]
+    fn numbers_stay_put_and_letters_kern()
+'@
+$newTest = @'
+    #[test]
+    fn russian_cyrillic_glyphs_are_embedded_and_measurable() {
+        for character in "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя".chars() {
+            assert!(glyph_of(cyrillic_font(), character).is_some(), "missing glyph {character}");
+        }
+        assert!(measure("Память видеокарты", TextStyle::new(Face::Regular, 14.5)) > 0.0);
+    }
+
+    #[test]
+    fn numbers_stay_put_and_letters_kern()
+'@
+if (-not $overlayText.Contains($oldTest)) { throw 'Could not locate overlay text unit test insertion point.' }
+$overlayText = $overlayText.Replace($oldTest, $newTest)
+Set-Content -LiteralPath $overlayTextPath -Value $overlayText -Encoding UTF8
+
+# Each visible VRAM tier now sets the runtime's actual --card-budget and
+# --stream-budget arguments, plus real game texture/LOD/density controls.
+$armyProfiles = @'
+const profiles = [
+  { id: 'vram-4', label: '4 GB VRAM', mode: 'performance', draw: '50%', lod: '0.5', density: '40%', texture: '2 levels down',
+    cardBudgetMb: 4096, streamBudgetMb: 3072,
+    overrides: { texture_quality: 'low', texture_streaming_quality: 'low', ped_max_texture_quality: 'low', ped_prop_max_texture_quality: 'low',
+      vehicle_max_texture_quality: 'low', weapon_max_texture_quality: 'low', hair_gpu_memory_budget: 'low',
+      decoration_resolution_shift: '2', vehicle_hd_count: '0', reflection_quality: 'low', volumetrics_quality: 'low',
+      global_illumination_quality: 'low', water_quality: 'low' },
+    hint: '4 GB hard VRAM target. The runtime trims GPU caches, moves eligible resources to system memory and lowers streamed texture budgets.' },
+  { id: 'vram-6', label: '6 GB VRAM', mode: 'performance', draw: '60%', lod: '0.75', density: '50%', texture: '1 level down',
+    cardBudgetMb: 6144, streamBudgetMb: 4096,
+    overrides: { texture_quality: 'medium', texture_streaming_quality: 'medium', ped_max_texture_quality: 'medium', ped_prop_max_texture_quality: 'medium',
+      vehicle_max_texture_quality: 'medium', weapon_max_texture_quality: 'medium', hair_gpu_memory_budget: 'medium',
+      decoration_resolution_shift: '1', vehicle_hd_count: '1', reflection_quality: 'medium', volumetrics_quality: 'medium',
+      global_illumination_quality: 'medium', water_quality: 'medium' },
+    hint: '6 GB hard VRAM target with reduced texture residency, streaming pressure and object detail.' },
+  { id: 'vram-8', label: '8 GB VRAM', mode: 'performance', draw: '70%', lod: '0.75', density: '50%', texture: '1 level down',
+    cardBudgetMb: 8192, streamBudgetMb: 5120,
+    overrides: { texture_quality: 'medium', texture_streaming_quality: 'medium', ped_max_texture_quality: 'medium', ped_prop_max_texture_quality: 'medium',
+      vehicle_max_texture_quality: 'medium', weapon_max_texture_quality: 'medium', hair_gpu_memory_budget: 'medium',
+      decoration_resolution_shift: '1', vehicle_hd_count: '1', reflection_quality: 'medium', volumetrics_quality: 'medium',
+      global_illumination_quality: 'medium', water_quality: 'medium' },
+    hint: '8 GB hard VRAM target. Balanced performance settings aim to reduce spikes; actual FPS depends on the full PC and game scene.' },
+  { id: 'vram-12', label: '12+ GB VRAM', mode: 'quality', draw: '100%', lod: '1', density: '75%', texture: 'full',
+    cardBudgetMb: 12288, streamBudgetMb: 6144,
+    overrides: { texture_quality: 'high', texture_streaming_quality: 'high', ped_max_texture_quality: 'high', ped_prop_max_texture_quality: 'high',
+      vehicle_max_texture_quality: 'high', weapon_max_texture_quality: 'high', hair_gpu_memory_budget: 'high',
+      decoration_resolution_shift: '0', vehicle_hd_count: '2', reflection_quality: 'high', volumetrics_quality: 'high',
+      global_illumination_quality: 'high', water_quality: 'high' },
+    hint: '12 GB target with higher texture detail and larger streaming budgets.' },
+]
+'@
+$profileStart = $graphics.IndexOf('const profiles = [')
+$profileMarker = $graphics.IndexOf('// Detail overrides adapted', $profileStart)
+$profileEnd = $graphics.LastIndexOf(']', $profileMarker)
+if ($profileStart -lt 0 -or $profileMarker -lt 0 -or $profileEnd -lt $profileStart) { throw 'Could not locate the ARMY VRAM profile definitions.' }
+$graphics = $graphics.Substring(0, $profileStart) + $armyProfiles + [Environment]::NewLine + [Environment]::NewLine + $graphics.Substring($profileEnd + 1)
+
+$oldBuilder = @'
+  return profiles.map(profile => {
+    const settings: Values = {
+      upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode,
+      texture_detail: profile.texture, draw_scale: profile.draw, lod_scale: 'default',
+      crowd_density: profile.density, traffic_density: profile.density,
+    }
+    for (const key of pins) delete settings[key]
+    return { ...profile, launch: {}, settings }
+  })
+'@
+$newBuilder = @'
+  return profiles.map(profile => {
+    const { cardBudgetMb, streamBudgetMb, overrides, ...visible } = profile
+    const settings: Values = {
+      upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode,
+      texture_detail: profile.texture, draw_scale: profile.draw, lod_scale: profile.lod,
+      crowd_density: profile.density, traffic_density: profile.density,
+      ...overrides,
+    }
+    for (const key of pins) delete settings[key]
+    return {
+      ...visible,
+      launch: { cardBudget: cardBudgetMb, streamBudget: streamBudgetMb },
+      settings,
+    }
+  })
+'@
+if (-not $graphics.Contains($oldBuilder)) { throw 'Could not locate graphicsPresets mapping for the VRAM profiles.' }
+$graphics = $graphics.Replace($oldBuilder, $newBuilder)
+
+$oldMatches = @'
+export function matchesPreset({ settings }: GraphicsPreset): boolean {
+  return !state.hardwarePending &&
+    Object.entries(settings).every(([key, value]) => settingValue(key) === value)
+}
+'@
+$newMatches = @'
+export function matchesPreset({ launch, settings }: GraphicsPreset): boolean {
+  return !state.hardwarePending &&
+    Object.entries(launch).every(([key, value]) => state.config.launch[key as keyof LaunchOptions] === value) &&
+    Object.entries(settings).every(([key, value]) => settingValue(key) === value)
+}
+'@
+if (-not $graphics.Contains($oldMatches)) { throw 'Could not locate graphics profile matching logic.' }
+$graphics = $graphics.Replace($oldMatches, $newMatches)
+
+$oldCustom = @'
+    const unlocker = saved.launch?.useMfgUnlocker
+    return { launch: typeof unlocker === 'boolean' ? { useMfgUnlocker: unlocker } : {}, settings }
+'@
+$newCustom = @'
+    const launch: Partial<LaunchOptions> = {}
+    for (const name of ['cardBudget', 'streamBudget'] as const) {
+      const value = saved.launch?.[name]
+      if (value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 512 && value <= 131072)) {
+        launch[name] = value
+      }
+    }
+    const unlocker = saved.launch?.useMfgUnlocker
+    if (typeof unlocker === 'boolean') launch.useMfgUnlocker = unlocker
+    return { launch, settings }
+'@
+if (-not $graphics.Contains($oldCustom)) { throw 'Could not locate custom preset restoration logic.' }
+$graphics = $graphics.Replace($oldCustom, $newCustom)
+Set-Content -LiteralPath $graphicsPath -Value $graphics -Encoding UTF8
+
+# Add accurate Russian descriptions for the real VRAM budgets.
+$ruPath = Join-Path $root 'launcher\src\locales\ru.ts'
+$ru = Get-Content -LiteralPath $ruPath -Raw -Encoding UTF8
+$ruAdditions = @'
+  "4 GB hard VRAM target. The runtime trims GPU caches, moves eligible resources to system memory and lowers streamed texture budgets.": "Жёсткая цель 4 ГБ видеопамяти. Runtime очищает GPU-кэши, переносит подходящие ресурсы в оперативную память и снижает бюджеты потоковых текстур.",
+  "6 GB hard VRAM target with reduced texture residency, streaming pressure and object detail.": "Жёсткая цель 6 ГБ видеопамяти со сниженным объёмом текстур, нагрузкой потоковой загрузки и детализацией объектов.",
+  "8 GB hard VRAM target. Balanced performance settings aim to reduce spikes; actual FPS depends on the full PC and game scene.": "Жёсткая цель 8 ГБ видеопамяти. Сбалансированные настройки снижают скачки нагрузки; реальный FPS зависит от всего ПК и игровой сцены.",
+  "12 GB target with higher texture detail and larger streaming budgets.": "Цель 12 ГБ с повышенной детализацией текстур и увеличенными бюджетами потоковой загрузки.",
+'@
+$ru = $ru.Replace('  "Simple": "Простая",', $ruAdditions + '  "Simple": "Простая",')
+Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
+
+Write-Host 'ARMY now embeds Cyrillic overlay glyphs and applies real 4/6/8/12 GB runtime memory budgets.'
+
 Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
 
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
