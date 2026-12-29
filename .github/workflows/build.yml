@@ -20,6 +20,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: Restore
         run: dotnet restore ARMY.csproj
+      - name: Run ARMY Core smoke tests
+        run: dotnet run --project tests/ARMY.Engine.SmokeTests/ARMY.Engine.SmokeTests.csproj --configuration Release
       - name: Publish self-contained Windows x64
         run: dotnet publish ARMY.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
       - name: Prepare portable distribution
