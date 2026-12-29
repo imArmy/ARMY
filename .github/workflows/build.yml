@@ -39,6 +39,7 @@ jobs:
           $dist = "distribution"
           New-Item -ItemType Directory -Force -Path $dist | Out-Null
           Copy-Item "$publish/ARMY.exe" "$dist/ARMY.exe"
+          Copy-Item "out/ArmyNativeGpu/Release/ArmyNativeGpu.dll" "$dist/ArmyNativeGpu.dll"
           Copy-Item "README_RU.txt" "$dist/README_RU.txt"
           Copy-Item "README_EN.txt" "$dist/README_EN.txt"
           Copy-Item "LICENSES.txt" "$dist/LICENSES.txt"
