@@ -238,6 +238,57 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.Success && result.Exports.Count == 0,
             "A forwarded export without a module.symbol target must be rejected.");
     }),
+    ("Prevent guest module unload while another image depends on its exports", () =>
+    {
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("kernel.dll", [new GuestExport("KernelCall", 1, 0x200000000)]);
+        Assert(resolver.TryAcquireModuleReferences(["kernel.dll"], out var lease) && lease is not null,
+            "A registered guest dependency should be pinnable.");
+        Assert(!resolver.UnregisterModule("kernel.dll"),
+            "A guest module with active dependents must not be unloaded.");
+        lease!.Dispose();
+        Assert(resolver.UnregisterModule("kernel.dll"),
+            "A guest module should become unloadable after its dependency lease is released.");
+    }),
+    ("Release imported guest module references when a dependent PE unloads", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x388);
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
+
+        var memory = new GuestAddressSpace();
+        var serviceCode = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Execute, "guest-kernel-service", 0x0000000200000000);
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.exe",
+            [new GuestExport("KeQueryPerformanceCounter", 1, serviceCode)]);
+
+        var loaded = new GuestPeModuleLoader().Load(bytes, memory, resolver, "sample.exe");
+        Assert(loaded.Success && loaded.Module is not null,
+            "A PE with a registered guest platform import should load successfully.");
+        var module = loaded.Module!;
+        try
+        {
+            Assert(!resolver.UnregisterModule("xboxkrnl.exe"),
+                "The imported kernel service module must stay registered while the PE is loaded.");
+            Assert(module.Unload(), "The dependent guest PE should unload successfully.");
+            Assert(resolver.UnregisterModule("xboxkrnl.exe"),
+                "Unloading the dependent PE must release its imported module reference.");
+        }
+        finally
+        {
+            if (module.IsLoaded) module.Unload();
+        }
+        Assert(memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "Unloading the dependent PE must preserve the independently owned kernel service memory.");
+    }),
     ("Load and unload a guest PE module with export lifetime cleanup", () =>
     {
         var bytes = CreatePe32PlusFixture();
