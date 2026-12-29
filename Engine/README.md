@@ -26,6 +26,10 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. The parser must not be treated as an Xbox command processor.
 
+### План преобразования guest-команд в D3D12
+
+Введён первый нормализованный мост: валидированные команды ARMY (создание/удаление буфера, барьеры состояний, копирование, dispatch и draw) преобразуются в типизированный план операций D3D12. Состояния Common, CopySource, CopyDestination, ShaderRead, UnorderedAccess и RenderTarget сопоставляются с флагами D3D12. Это пока **план**, а не отправка этих команд в native command list; входные Xbox PM4 payload ещё не преобразуются в эту нормализованную модель.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -79,6 +83,10 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, including payload-length and stream-size checks and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. This is not an Xbox command processor.
+
+### Guest-command to D3D12 translation plan
+
+A first normalized bridge is now present: validated ARMY guest commands (buffer create/destroy, resource barriers, copies, dispatch and draw) are converted into a typed D3D12 operation plan. Common, CopySource, CopyDestination, ShaderRead, UnorderedAccess and RenderTarget map to D3D12 state flags. This is currently a **plan**, not submission to a native command list; Xbox PM4 payloads are not yet decoded into this normalized model.
 
 ### Current backend boundary
 
