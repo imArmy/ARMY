@@ -124,7 +124,7 @@ public sealed class XboxPackageLayoutInspector
         if (xvd is not null && xvdHeader?.IsRecognized == true)
             warnings.Add("gameos.xvd header metadata was read, but its payload was not decrypted and the XVD was not mounted; internal files remain unknown.");
         else if (xvd is not null)
-            warnings.Add("gameos.xvd was detected, but its XVD header could not be recognized; internal files remain unknown.");
+            warnings.Add("gameos.xvd was detected, but its header could not be recognized; the XVD was not mounted or decrypted, so internal files remain unknown.");
         if (applications.Any(a => !string.IsNullOrWhiteSpace(a.Executable)))
             warnings.Add("Manifest executable paths are declarations only; the referenced files have not been validated or executed.");
         if (executableCandidates.Count == 0)
