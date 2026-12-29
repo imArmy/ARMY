@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Engine/NativeGpuInterop.cs" Link="NativeGpuInterop.cs" />
+    <Compile Include="../../Engine/GuestGpuCommandStream.cs" Link="GuestGpuCommandStream.cs" />
+    <Compile Include="../../Engine/D3D12GuestCommandTranslator.cs" Link="D3D12GuestCommandTranslator.cs" />
+    <Compile Include="../../Engine/D3D12GuestCommandExecutor.cs" Link="D3D12GuestCommandExecutor.cs" />
     <Content Include="../../out/ArmyNativeGpu/Release/ArmyNativeGpu.dll" Link="ArmyNativeGpu.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
