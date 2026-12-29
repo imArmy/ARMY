@@ -501,6 +501,9 @@ $configText = Get-Content -LiteralPath $configSource -Raw -Encoding UTF8
 $configText = $configText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
 $configText = $configText.Replace('vodka-continued-launcher.exe', 'ARMY.exe')
 $configText = $configText.Replace('VODKA', 'ARMY')
+# Preserve the private build fingerprint contract shared with apps/larp/build.rs.
+$configText = $configText.Replace('ARMY_BUILD_ID', 'VODKA_BUILD_ID')
+$configText = $configText.Replace('ARMY-BUILD-ID', 'VODKA-BUILD-ID')
 Set-Content -LiteralPath $configSource -Value $configText -Encoding UTF8
 
 $runtimeBuildSource = Join-Path $root 'apps\larp\build.rs'
