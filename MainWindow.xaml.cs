@@ -19,6 +19,7 @@ namespace ARMY;
 
 public partial class MainWindow : Window
 {
+    private readonly ArmyCore _armyCore = new();
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
     private string _consoleProfile = "series-s";
@@ -624,39 +625,8 @@ public partial class MainWindow : Window
 
     // Resolve a known game entry point without requiring one hard-coded filename.
     // Never launch an arbitrary helper/updater executable found in the selected folder.
-    private static string? ResolveRuntimeGameExecutable(string selectedDirectory)
-    {
-        if (!Directory.Exists(selectedDirectory)) return null;
-        string[] candidates =
-        {
-            "game_scarlett_master.exe",
-            "GTA6.exe",
-            "GTA6Game.exe",
-            "GTA6-Win64-Shipping.exe",
-            "PlayGTAVI.exe",
-            "game.exe"
-        };
-
-        try
-        {
-            foreach (var name in candidates)
-            {
-                var direct = Path.Combine(selectedDirectory, name);
-                if (File.Exists(direct)) return direct;
-            }
-
-            foreach (var name in candidates)
-            {
-                var match = Directory.EnumerateFiles(selectedDirectory, name, SearchOption.AllDirectories)
-                    .OrderBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar || ch == Path.AltDirectorySeparatorChar))
-                    .FirstOrDefault();
-                if (match is not null) return match;
-            }
-        }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
-        return null;
-    }
+    private static string? ResolveRuntimeGameExecutable(string selectedDirectory) =>
+        GameInstallationInspector.FindExecutable(selectedDirectory);
 
     private void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
     {
@@ -761,9 +731,8 @@ public partial class MainWindow : Window
         }
         try
         {
-            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
-            if (gameExe is null)
-                throw new FileNotFoundException("В выбранной папке не найден поддерживаемый файл запуска. ARMY проверяет game_scarlett_master.exe, GTA6.exe, GTA6Game.exe, GTA6-Win64-Shipping.exe, PlayGTAVI.exe и game.exe. Если в папке только архивы или данные без EXE, сначала нужна совместимая распакованная сборка.");
+            var launchPlan = _armyCore.CreateLaunchPlan(_settings.GameDirectory, _consoleProfile);
+            var gameExe = launchPlan.GameExecutable;
             if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
                 throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
             var gameDirectory = Path.GetDirectoryName(gameExe)!;
@@ -780,11 +749,8 @@ public partial class MainWindow : Window
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            startInfo.ArgumentList.Add("run");
-            startInfo.ArgumentList.Add(gameExe);
-            startInfo.ArgumentList.Add("--execute");
-            startInfo.ArgumentList.Add("--console");
-            startInfo.ArgumentList.Add(_consoleProfile);
+            foreach (var argument in launchPlan.Arguments)
+                startInfo.ArgumentList.Add(argument);
             if (_settings.StreamBudgetMb > 0)
             {
                 startInfo.ArgumentList.Add("--stream-budget");
@@ -806,7 +772,8 @@ public partial class MainWindow : Window
             WindowState = WindowState.Minimized;
             GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
             ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
-            WriteLog("Game launch requested through runtime CLI: " + gameExe + " --console " + _consoleProfile);
+            WriteLog("Game launch planned by ARMY Core through " + launchPlan.Backend.DisplayName +
+                ": " + gameExe + " --console " + _consoleProfile);
         }
         catch (Exception ex)
         {
