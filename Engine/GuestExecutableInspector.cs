@@ -241,6 +241,13 @@ public sealed class GuestExecutableInspector
         if (offset < 0 || offset > stream.Length - buffer.Length)
             return false;
         stream.Position = offset;
-        return stream.Read(buffer) == buffer.Length;
+        var totalRead = 0;
+        while (totalRead < buffer.Length)
+        {
+            var read = stream.Read(buffer[totalRead..]);
+            if (read == 0) return false;
+            totalRead += read;
+        }
+        return true;
     }
 }
