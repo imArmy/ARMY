@@ -58,7 +58,7 @@ Set-Content -LiteralPath $iconPath -Value $icon -Encoding UTF8
 # Apply the permanent ARMY black/violet palette to the default theme.
 $oldColors = @('#2a0f45','#34154f','#431c5e','#522570','#57306f','#8a5aa6','#fff4e8','#d9b6dd','#b08cbd','#ffb64d','#6ee7b0','#ffdf7a','#ff9aa8')
 $newColors = @('#090611','#120b20','#1b1030','#281743','#392653','#69439a','#f5edff','#cbb8e8','#9880b7','#a56aff','#65e6b1','#ffc66d','#ff718d')
-foreach ($relative in @('launcher\\src\\theme.css','launcher\\src\\palette.ts')) {
+foreach ($relative in @('launcher\src\theme.css','launcher\src\palette.ts')) {
     $path = Join-Path $root $relative
     $content = Get-Content -LiteralPath $path -Raw -Encoding UTF8
     for ($i = 0; $i -lt $oldColors.Count; $i++) {
@@ -71,7 +71,7 @@ foreach ($relative in @('launcher\\src\\theme.css','launcher\\src\\palette.ts'))
 }
 
 # Brand all displayed English fallback strings as well as translated strings.
-$i18nPath = Join-Path $root 'launcher\\src\\i18n.ts'
+$i18nPath = Join-Path $root 'launcher\src\i18n.ts'
 $i18n = Get-Content -LiteralPath $i18nPath -Raw -Encoding UTF8
 $i18n = $i18n.Replace(
     "const text = Object.hasOwn(messages, source) ? messages[source] : source",
