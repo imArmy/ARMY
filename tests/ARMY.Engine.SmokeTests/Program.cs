@@ -138,6 +138,25 @@ var checks = new List<(string Name, Action Run)>
         var result = decoder.Decode(words);
         Assert(!result.IsValid && result.Errors.Count == 1, "Oversized packet streams must be rejected.");
     })
+,
+    ("Classify known PM4 opcodes without guessing unknown packets", () =>
+    {
+        var decoder = new AmdPm4PacketDecoder();
+        var result = decoder.Decode(new uint[] { 0xC0011500, 0x00000001 });
+        Assert(result.IsValid && result.Packets.Count == 1, "The dispatch packet should decode.");
+        Assert(result.Packets[0].KnownOpcode?.Name == "DISPATCH_DIRECT" &&
+               result.Packets[0].KnownOpcode?.Class == Pm4OpcodeClass.Dispatch,
+            "Known dispatch opcode metadata was not attached.");
+        Assert(!AmdPm4PacketDecoder.TryGetOpcodeInfo(0xFE, out _),
+            "Unknown opcode IDs must remain unclassified.");
+    }),
+    ("Reject Type-2 packets with non-zero reserved bits", () =>
+    {
+        var decoder = new AmdPm4PacketDecoder();
+        var result = decoder.Decode(new uint[] { 0x80000001 });
+        Assert(!result.IsValid && result.Errors.Count == 1,
+            "Type-2 reserved header bits must be zero.");
+    })
 };
 
 var failures = new List<string>();
