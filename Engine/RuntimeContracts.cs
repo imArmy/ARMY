@@ -55,7 +55,7 @@ public sealed class VodkaContinuedBackend : IRuntimeBackend
 {
     public RuntimeBackendDescriptor Descriptor { get; } = new(
         "vodka-continued",
-        "Vodka Continued",
+        "ARMY Compatibility Runtime",
         RuntimeBackendStatus.Ready,
         IsThirdParty: true,
         Attribution: "Vodka Continued contributors; GPL-3.0-or-later");
