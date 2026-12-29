@@ -73,22 +73,52 @@ public sealed class GuestCpuInterpreter
             if (opcode == 0x90)
                 return Success(context with { Rip = checked(context.Rip + 1) }, 1);
 
-            if (opcode is >= 0x48 and <= 0x4F)
+            if (opcode is >= 0x50 and <= 0x5F)
+                return ExecuteStackRegister(memory, context, opcode, 0, 1);
+
+            if (opcode is >= 0x40 and <= 0x4F)
             {
                 var prefixAndOpcode = memory.ReadExecutable(context.Rip, 2);
                 var rex = prefixAndOpcode[0];
-                var movOpcode = prefixAndOpcode[1];
-                if ((rex & 0x08) == 0 || movOpcode is < 0xB8 or > 0xBF)
-                    return Unsupported(context, $"Unsupported AMD64 instruction prefix/opcode 0x{rex:X2} 0x{movOpcode:X2}.");
+                var operation = prefixAndOpcode[1];
+                if (operation is >= 0x50 and <= 0x5F)
+                    return ExecuteStackRegister(memory, context, operation, rex, 2);
 
-                var immediate = memory.ReadExecutable(checked(context.Rip + 2), sizeof(ulong));
-                var value = BitConverter.ToUInt64(immediate, 0);
-                var register = (movOpcode - 0xB8) | ((rex & 0x01) != 0 ? 8 : 0);
-                var updated = SetRegister(context, register, value) with
+                if ((rex & 0x08) == 0)
+                    return Unsupported(context, $"Unsupported AMD64 instruction prefix/opcode 0x{rex:X2} 0x{operation:X2}.");
+
+                if (operation is >= 0xB8 and <= 0xBF)
                 {
-                    Rip = checked(context.Rip + 10)
-                };
-                return Success(updated, 10);
+                    var immediate = memory.ReadExecutable(checked(context.Rip + 2), sizeof(ulong));
+                    var value = BitConverter.ToUInt64(immediate, 0);
+                    var register = (operation - 0xB8) | ((rex & 0x01) != 0 ? 8 : 0);
+                    var updated = SetRegister(context, register, value) with
+                    {
+                        Rip = checked(context.Rip + 10)
+                    };
+                    return Success(updated, 10);
+                }
+
+                if (operation is 0x89 or 0x8B)
+                {
+                    var instruction = memory.ReadExecutable(context.Rip, 3);
+                    var modRm = instruction[2];
+                    if ((modRm >> 6) != 3)
+                        return Unsupported(context, "AMD64 MOV memory operands are not supported yet.");
+
+                    var reg = ((modRm >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
+                    var rm = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+                    var source = operation == 0x89 ? reg : rm;
+                    var destination = operation == 0x89 ? rm : reg;
+                    var value = GetRegister(context, source);
+                    var updated = SetRegister(context, destination, value) with
+                    {
+                        Rip = checked(context.Rip + 3)
+                    };
+                    return Success(updated, 3);
+                }
+
+                return Unsupported(context, $"Unsupported AMD64 REX.W opcode 0x{operation:X2}.");
             }
 
             if (opcode == 0xC3)
@@ -110,6 +140,57 @@ public sealed class GuestCpuInterpreter
             return Unsupported(context, "Guest instruction access failed: " + ex.Message);
         }
     }
+
+    private static GuestCpuStepResult ExecuteStackRegister(
+        GuestAddressSpace memory, GuestCpuContext context, byte opcode, byte rex, int prefixLength)
+    {
+        var register = (opcode & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+        var isPush = opcode <= 0x57;
+        if (isPush)
+        {
+            var value = GetRegister(context, register);
+            var nextStack = checked(context.Rsp - sizeof(ulong));
+            memory.WriteUInt64(nextStack, value);
+            return Success(context with
+            {
+                Rsp = nextStack,
+                Rip = checked(context.Rip + (ulong)prefixLength + 1)
+            }, prefixLength + 1);
+        }
+
+        var popped = memory.ReadUInt64(context.Rsp);
+        var advancedStack = checked(context.Rsp + sizeof(ulong));
+        var updated = context with
+        {
+            Rsp = advancedStack,
+            Rip = checked(context.Rip + (ulong)prefixLength + 1)
+        };
+        // POP RSP loads the popped value after consuming the old stack slot.
+        updated = SetRegister(updated, register, popped);
+        return Success(updated, prefixLength + 1);
+    }
+
+    private static ulong GetRegister(GuestCpuContext context, int register) =>
+        register switch
+        {
+            0 => context.Rax,
+            1 => context.Rcx,
+            2 => context.Rdx,
+            3 => context.Rbx,
+            4 => context.Rsp,
+            5 => context.Rbp,
+            6 => context.Rsi,
+            7 => context.Rdi,
+            8 => context.R8,
+            9 => context.R9,
+            10 => context.R10,
+            11 => context.R11,
+            12 => context.R12,
+            13 => context.R13,
+            14 => context.R14,
+            15 => context.R15,
+            _ => throw new ArgumentOutOfRangeException(nameof(register))
+        };
 
     private static GuestCpuContext SetRegister(GuestCpuContext context, int register, ulong value) =>
         register switch
