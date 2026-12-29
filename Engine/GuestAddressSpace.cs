@@ -165,6 +165,24 @@ public sealed class GuestAddressSpace
         }
     }
 
+    /// <summary>
+    /// Fetches instruction bytes from a guest region that has Execute permission.
+    /// Instruction fetch is checked independently from ordinary data reads.
+    /// </summary>
+    public byte[] ReadExecutable(ulong address, int count)
+    {
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        lock (_gate)
+        {
+            var region = FindContainingRegion(address, (ulong)count);
+            EnsureAccess(region, GuestMemoryAccess.Execute);
+            var offset = checked((int)(address - region.BaseAddress));
+            var result = new byte[count];
+            Buffer.BlockCopy(region.Data, offset, result, 0, count);
+            return result;
+        }
+    }
+
     /// <summary>Reads a little-endian 16-bit guest value after checking guest read permissions.</summary>
     public ushort ReadUInt16(ulong address) =>
         BinaryPrimitives.ReadUInt16LittleEndian(Read(address, sizeof(ushort)));
