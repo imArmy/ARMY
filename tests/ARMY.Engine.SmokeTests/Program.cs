@@ -939,6 +939,32 @@ var checks = new List<(string Name, Action Run)>
         Assert((result.Context.Rflags & (1UL << 6)) != 0,
             "32-bit ADD must set ZF when the result wraps to zero.");
     }),
+    ("Evaluate signed AMD64 conditional branches", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0xB8, 0x00, 0x00, 0x00, 0x80, // MOV EAX, 0x80000000
+            0x81, 0xF8, 0x00, 0x00, 0x00, 0x00, // CMP EAX, 0
+            0x78, 0x01, // JS +1 (skip NOP)
+            0x90,
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - sizeof(ulong);
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 6);
+        Assert(result.Success && result.InstructionsExecuted == 4,
+            "JS should branch on the 32-bit sign flag and return successfully.");
+        Assert((result.Context.Rflags & (1UL << 7)) != 0,
+            "CMP EAX,0 should set SF for a negative signed value.");
+    }),
     ("Execute AMD64 32-bit stack-relative memory operations", () =>
     {
         var memory = new GuestAddressSpace();
