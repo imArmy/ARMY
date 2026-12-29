@@ -135,6 +135,7 @@ jobs:
 
           Third-party component notices, author credits and source-license terms are included in LICENSE, THIRD-PARTY-LICENSES and the native notices.
           '@ | Set-Content -LiteralPath (Join-Path $stage 'README_EN.txt') -Encoding UTF8
+          Copy-Item (Join-Path $stage 'README_EN.txt') (Join-Path $stage 'README.md') -Force
           New-Item -ItemType Directory -Force -Path distribution | Out-Null
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath 'distribution/ARMY-Windows-x64.zip' -CompressionLevel Optimal -Force
           Get-FileHash 'distribution/ARMY-Windows-x64.zip' -Algorithm SHA256
