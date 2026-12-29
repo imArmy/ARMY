@@ -836,6 +836,68 @@ var checks = new List<(string Name, Action Run)>
             "Zero-sized and oversized guest allocations must be rejected.");
     })
 ,
+    ("Translate validated guest GPU resource, dispatch and draw commands", () =>
+    {
+        var commands = new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 11, Size: 4096),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 12, Size: 4096),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 13, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 14, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 11, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 12, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopyDestination),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 13, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.UnorderedAccess),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 14, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.RenderTarget),
+            new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 11, OtherResource: 12, Offset: 64, OtherOffset: 128, Size: 512),
+            new GuestGpuCommand(GuestGpuCommandKind.Dispatch, Resource: 13, X: 4, Y: 2, Z: 1),
+            new GuestGpuCommand(GuestGpuCommandKind.Draw, Resource: 14, X: 3, Y: 1),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 11),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 12),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 13),
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 14)
+        };
+
+        var result = new D3D12GuestCommandTranslator().Translate(commands);
+        Assert(result.IsValid && result.Commands.Count == commands.Length,
+            "A valid guest command stream should translate one-for-one into a D3D12 plan.");
+
+        var copy = result.Commands.Single(command => command.Kind == D3D12PlannedCommandKind.CopyBuffer);
+        Assert(copy.Resource == 11 && copy.OtherResource == 12 &&
+               copy.Offset == 64 && copy.OtherOffset == 128 && copy.Size == 512,
+            "Buffer-copy handles and byte ranges must survive translation.");
+
+        var dispatch = result.Commands.Single(command => command.Kind == D3D12PlannedCommandKind.Dispatch);
+        Assert(dispatch.Resource == 13 && dispatch.X == 4 && dispatch.Y == 2 && dispatch.Z == 1,
+            "Compute dispatch dimensions and UAV handle must survive translation.");
+
+        var draw = result.Commands.Single(command => command.Kind == D3D12PlannedCommandKind.Draw);
+        Assert(draw.Resource == 14 && draw.X == 3 && draw.Y == 1,
+            "Draw vertex/instance counts and render-target handle must survive translation.");
+
+        Assert(D3D12GuestCommandTranslator.TryMapResourceState(
+                   GuestGpuResourceState.ShaderRead, out var shaderRead) &&
+               shaderRead == D3D12ResourceState.ShaderRead,
+            "Guest shader-read state must map to the combined D3D12 shader-resource state.");
+    }),
+    ("Reject invalid guest GPU states before D3D12 translation", () =>
+    {
+        var commands = new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 1, Size: 256),
+            new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 1,
+                Before: GuestGpuResourceState.Common, After: (GuestGpuResourceState)999)
+        };
+        var result = new D3D12GuestCommandTranslator().Translate(commands);
+        Assert(!result.IsValid && result.Commands.Count == 0 && result.Errors.Count > 0,
+            "Invalid guest resource states must be rejected without producing a partial native plan.");
+
+        var invalidDispatch = new GuestGpuCommandStream().Validate(new[]
+        {
+            new GuestGpuCommand(GuestGpuCommandKind.Dispatch, X: 0, Y: 1, Z: 1)
+        });
+        Assert(!invalidDispatch.IsValid,
+            "Zero-sized compute dispatch dimensions must be rejected before translation.");
+    }),
     ("Decode PM4 Type-2 and Type-3 packet framing", () =>
     {
         var decoder = new AmdPm4PacketDecoder();
