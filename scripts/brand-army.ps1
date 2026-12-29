@@ -753,18 +753,13 @@ $profileEnd = $graphics.LastIndexOf(']', $profileMarker)
 if ($profileStart -lt 0 -or $profileMarker -lt 0 -or $profileEnd -lt $profileStart) { throw 'Could not locate the ARMY VRAM profile definitions.' }
 $graphics = $graphics.Substring(0, $profileStart) + $armyProfiles + [Environment]::NewLine + [Environment]::NewLine + $graphics.Substring($profileEnd + 1)
 
-$oldBuilder = @'
-  return profiles.map(profile => {
-    const settings: Values = {
-      upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode,
-      texture_detail: profile.texture, draw_scale: profile.draw, lod_scale: 'default',
-      crowd_density: profile.density, traffic_density: profile.density,
-    }
-    for (const key of pins) delete settings[key]
-    return { ...profile, launch: {}, settings }
-  })
-'@
+$builderStart = $graphics.IndexOf('export function graphicsPresets()')
+$builderEnd = $graphics.IndexOf('export function matchesPreset(', $builderStart)
+if ($builderStart -lt 0 -or $builderEnd -lt $builderStart) { throw 'Could not locate graphicsPresets and matchesPreset functions.' }
 $newBuilder = @'
+export function graphicsPresets() {
+  const nvidia = isNvidiaGpu()
+  const pins = presetOverrides()
   return profiles.map(profile => {
     const { cardBudgetMb, streamBudgetMb, overrides, ...visible } = profile
     const settings: Values = {
@@ -780,48 +775,64 @@ $newBuilder = @'
       settings,
     }
   })
-'@
-# Replace the profile mapper by its function boundary, independent of harmless
-# upstream whitespace and line wrapping.
-$mapperPattern = '(?s)  return profiles\.map\(profile => \{.*?\n  \}\)'
-$mapperMatch = [regex]::Match($graphics, $mapperPattern)
-if (-not $mapperMatch.Success) { throw 'Could not locate graphicsPresets mapping for the VRAM profiles.' }
-$graphics = $graphics.Substring(0, $mapperMatch.Index) + $newBuilder.TrimEnd() + $graphics.Substring($mapperMatch.Index + $mapperMatch.Length)
-
-$oldMatches = @'
-export function matchesPreset({ settings }: GraphicsPreset): boolean {
-  return !state.hardwarePending &&
-    Object.entries(settings).every(([key, value]) => settingValue(key) === value)
 }
+
 '@
+$graphics = $graphics.Substring(0, $builderStart) + $newBuilder + $graphics.Substring($builderEnd)
+
+$matchesStart = $graphics.IndexOf('export function matchesPreset(')
+$matchesEnd = $graphics.IndexOf('export function recommendedTier(', $matchesStart)
+if ($matchesStart -lt 0 -or $matchesEnd -lt $matchesStart) { throw 'Could not locate graphics profile matching function.' }
 $newMatches = @'
 export function matchesPreset({ launch, settings }: GraphicsPreset): boolean {
   return !state.hardwarePending &&
     Object.entries(launch).every(([key, value]) => state.config.launch[key as keyof LaunchOptions] === value) &&
     Object.entries(settings).every(([key, value]) => settingValue(key) === value)
 }
-'@
-if (-not $graphics.Contains($oldMatches)) { throw 'Could not locate graphics profile matching logic.' }
-$graphics = $graphics.Replace($oldMatches, $newMatches)
 
-$oldCustom = @'
-    const unlocker = saved.launch?.useMfgUnlocker
-    return { launch: typeof unlocker === 'boolean' ? { useMfgUnlocker: unlocker } : {}, settings }
 '@
+$graphics = $graphics.Substring(0, $matchesStart) + $newMatches + $graphics.Substring($matchesEnd)
+
+$customStart = $graphics.IndexOf('export function customPreset(): GraphicsPreset | undefined {')
+$customEnd = $graphics.IndexOf('export function applyWithUndo(', $customStart)
+if ($customStart -lt 0 -or $customEnd -lt $customStart) { throw 'Could not locate custom preset restoration function.' }
 $newCustom = @'
+export function customPreset(): GraphicsPreset | undefined {
+  const key = mixKey()
+  try {
+    const saved = JSON.parse(sessionMixes.get(key) ?? localStorage.getItem(key) ?? 'null')
+    if (!saved?.settings) return
+    // Only restore keys still owned by a tier, excluding current Linux pins.
+    const settings: Values = {}
+    const pins: string[] = presetOverrides()
+    const earlier = ['frame_generator', 'frame_generation'].filter(name => Object.hasOwn(saved.settings, name) && !pins.includes(name))
+    for (const name of [...Object.keys(graphicsPresets()[0].settings), ...earlier]) {
+      if (!Object.hasOwn(saved.settings, name) && ['upscaler', 'upscaler_mode'].includes(name)) continue
+      const value = saved.settings[name]
+      if (typeof value !== 'string' || !value || /[\r\n\0]/.test(value)) return
+      settings[name] = value
+    }
     const launch: Partial<LaunchOptions> = {}
+    const savedLaunch = saved.launch && typeof saved.launch === 'object' ? saved.launch : {}
     for (const name of ['cardBudget', 'streamBudget'] as const) {
-      const value = saved.launch?.[name]
+      if (!Object.hasOwn(savedLaunch, name)) continue
+      const value = savedLaunch[name]
       if (value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 512 && value <= 131072)) {
         launch[name] = value
+      } else {
+        return
       }
     }
-    const unlocker = saved.launch?.useMfgUnlocker
+    const unlocker = savedLaunch.useMfgUnlocker
     if (typeof unlocker === 'boolean') launch.useMfgUnlocker = unlocker
     return { launch, settings }
+  } catch {
+    return undefined
+  }
+}
+
 '@
-if (-not $graphics.Contains($oldCustom)) { throw 'Could not locate custom preset restoration logic.' }
-$graphics = $graphics.Replace($oldCustom, $newCustom)
+$graphics = $graphics.Substring(0, $customStart) + $newCustom + $graphics.Substring($customEnd)
 Set-Content -LiteralPath $graphicsPath -Value $graphics -Encoding UTF8
 
 # Add accurate Russian descriptions for the real VRAM budgets.
