@@ -965,6 +965,33 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt32(initialRsp + 8) == 0xDEADBEEFu,
             "32-bit MOV memory write did not update the guest stack slot.");
     }),
+    ("Execute AMD64 indirect CALL through a guest register", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[] { 0x48, 0xB8 });
+        memory.Write(code + 2, BitConverter.GetBytes(code + 13));
+        memory.Write(code + 10, new byte[]
+        {
+            0xFF, 0xD0, // CALL RAX
+            0xC3,       // Return from caller to thread sentinel
+            0x90,       // Callee entry
+            0xC3        // Return from callee
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 5 &&
+               result.Context.Rip == GuestThreadContext.ReturnSentinel &&
+               result.Context.Rsp == initialRsp + sizeof(ulong),
+            "Indirect CALL RAX and nested RET instructions did not restore the guest control flow.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
