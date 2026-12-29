@@ -53,6 +53,42 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.EntryPointRva == 0x1000u && result.ImageBase == 0x0000000140000000UL,
             "The PE entry point and image base should be decoded.");
     }),
+    ("Inspect AMD64 base-relocation blocks without applying them", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "relocations.exe");
+        var image = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(image, 0x130); // Base relocation directory RVA.
+        BitConverter.GetBytes(12u).CopyTo(image, 0x134);
+        BitConverter.GetBytes(0x1000u).CopyTo(image, 0x300); // Page RVA.
+        BitConverter.GetBytes(12u).CopyTo(image, 0x304); // Block size.
+        BitConverter.GetBytes((ushort)0xA010).CopyTo(image, 0x308); // DIR64 at RVA 0x1010.
+        BitConverter.GetBytes((ushort)0).CopyTo(image, 0x30A); // ABSOLUTE padding.
+        File.WriteAllBytes(path, image);
+
+        var result = new GuestExecutableInspector().Inspect(path);
+        Assert(result.IsRecognized, "A valid PE32+ image with relocations should be recognized.");
+        Assert(result.RelocationDirectoryRva == 0x1100u && result.RelocationDirectorySize == 12u,
+            "The base-relocation directory coordinates should be decoded.");
+        Assert(result.RelocationEntryCount == 1 && result.RelocationTypes.Contains((ushort)10),
+            "The DIR64 relocation entry should be identified.");
+        Assert(!result.Errors.Any(), "Valid relocation metadata must not produce errors.");
+    }),
+    ("Report malformed PE base-relocation blocks safely", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "bad-relocations.exe");
+        var image = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(image, 0x130);
+        BitConverter.GetBytes(8u).CopyTo(image, 0x134);
+        BitConverter.GetBytes(0x1000u).CopyTo(image, 0x300);
+        BitConverter.GetBytes(6u).CopyTo(image, 0x304); // Invalid: smaller than the block header.
+        File.WriteAllBytes(path, image);
+
+        var result = new GuestExecutableInspector().Inspect(path);
+        Assert(result.IsRecognized && result.Warnings.Any(w => w.Contains("malformed", StringComparison.OrdinalIgnoreCase)),
+            "A malformed relocation block should be reported as a warning, not crash inspection.");
+    }),
     ("Reject malformed executable headers safely", () =>
     {
         using var temp = new TemporaryDirectory();
