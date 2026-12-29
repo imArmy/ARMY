@@ -1452,15 +1452,53 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.CleanupSucceeded && memory.AllocatedBytes == 0,
             "Service-dispatched execution must release its mapped image and guest stack.");
     }),
-    ("Execute a guest PE import through an ARMY kernel service module end-to-end", () =>\n    {\n        var bytes = CreatePe32PlusFixtureWithDataSection();\n        bytes[0x200] = 0xFF; bytes[0x201] = 0x15; // CALL qword ptr [RIP+disp32].\n        BitConverter.GetBytes(0x0FFAu).CopyTo(bytes, 0x202); // IAT RVA 0x2000 from RIP 0x1006.\n        bytes[0x206] = 0xC3; // RET to the guest thread sentinel.\n        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);\n        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);\n        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);\n        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);\n        BitConverter.GetBytes(0x2000u).CopyTo(bytes, 0x310);\n        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);\n        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x388);\n        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);\n        System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);\n\n        var memory = new GuestAddressSpace();\n        var resolver = new GuestImportResolver();\n        var dispatcher = new GuestServiceDispatcher();\n        GuestServiceModule? serviceModuleOwner = null;
+    ("Execute a guest PE import through an ARMY kernel service module end-to-end", () =>
+    {
+        var bytes = CreatePe32PlusFixtureWithDataSection();
+        bytes[0x200] = 0xFF; bytes[0x201] = 0x15; // CALL qword ptr [RIP+disp32].
+        BitConverter.GetBytes(0x0FFAu).CopyTo(bytes, 0x202); // IAT RVA 0x2000 from RIP 0x1006.
+        bytes[0x206] = 0xC3; // RET to the guest thread sentinel.
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x2000u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x388);
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        System.Text.Encoding.ASCII.GetBytes("KeQueryPerformanceCounter\0").CopyTo(bytes, 0x352);
+
+        var memory = new GuestAddressSpace();
+        var resolver = new GuestImportResolver();
+        var dispatcher = new GuestServiceDispatcher();
+        GuestServiceModule? serviceModuleOwner = null;
         var unloadWasBlocked = false;
-        var serviceModule = GuestServiceModule.Load(memory, resolver, dispatcher, "xboxkrnl.exe",\n        [\n            new GuestServiceExportDefinition("KeQueryPerformanceCounter", 1,\n                call =>
+        var serviceModule = GuestServiceModule.Load(memory, resolver, dispatcher, "xboxkrnl.exe",
+        [
+            new GuestServiceExportDefinition("KeQueryPerformanceCounter", 1,
+                call =>
                 {
                     unloadWasBlocked = !serviceModuleOwner!.Unload();
                     return new GuestServiceResponse(call.GetArgument(0) + 1);
-                })\n        ]);\n        Assert(serviceModule.Success && serviceModule.Module is not null,\n            "The ARMY-owned kernel service module should register before the game PE is loaded.");\n\n        var execution = new GuestPeExecutionPipeline().Execute(\n            bytes, memory, resolver, integerArguments: [41], maximumInstructions: 8, services: dispatcher);\n        Assert(execution.Success && execution.Execution?.InstructionsExecuted == 3 &&\n               execution.Execution.Context.Rax == 42,\n            "The guest PE should call its imported kernel service through the IAT and return through the guest CPU.");\n        Assert(unloadWasBlocked,
+                })
+        ]);
+        Assert(serviceModule.Success && serviceModule.Module is not null,
+            "The ARMY-owned kernel service module should register before the game PE is loaded.");
+        serviceModuleOwner = serviceModule.Module;
+
+        var execution = new GuestPeExecutionPipeline().Execute(
+            bytes, memory, resolver, integerArguments: [41], maximumInstructions: 8, services: dispatcher);
+        Assert(execution.Success && execution.Execution is { InstructionsExecuted: 3 } executed &&
+               executed.Context.Rax == 42,
+            "The guest PE should call its imported kernel service through the IAT and return through the guest CPU.");
+        Assert(unloadWasBlocked,
             "The kernel service module must remain pinned while the guest PE is executing its imported handler.");
-        Assert(execution.CleanupSucceeded && memory.AllocatedBytes == GuestAddressSpace.PageSize,\n            "The guest PE and thread stack should be released while the kernel service module remains mapped.");\n        Assert(serviceModule.Module!.Unload() && memory.AllocatedBytes == 0,\n            "The kernel service module should unload cleanly after the dependent PE run ends.");\n    }),\n    ("Run mapped AMD64 PE through the disposable execution pipeline", () =>
+        Assert(execution.CleanupSucceeded && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "The guest PE and thread stack should be released while the kernel service module remains mapped.");
+        Assert(serviceModule.Module!.Unload() && memory.AllocatedBytes == 0,
+            "The kernel service module should unload cleanly after the dependent PE run ends.");
+    }),
+    ("Run mapped AMD64 PE through the disposable execution pipeline", () =>
     {
         var memory = new GuestAddressSpace();
         var resolver = new GuestImportResolver();
