@@ -3,7 +3,6 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
-using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace ARMY;
@@ -19,52 +18,124 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         RefreshPaths();
-        if (!string.IsNullOrWhiteSpace(_settings.GameExecutable) && File.Exists(_settings.GameExecutable))
-            GameStatusText.Text = "Игра выбрана. Можно попробовать запустить её из ARMY.";
+        if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
+        {
+            var found = FindGameExecutable(_settings.GameDirectory);
+            GameStatusText.Text = found is null
+                ? "Папка сохранена. Не удалось автоматически распознать исполняемый файл игры."
+                : "Игра обнаружена: " + Path.GetFileName(found);
+        }
         WriteLog("ARMY started.");
     }
 
     private void LoadSettings()
     {
-        try { Directory.CreateDirectory(_dataDirectory); if (File.Exists(SettingsFile)) _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFile)) ?? new(); }
+        try
+        {
+            Directory.CreateDirectory(_dataDirectory);
+            if (File.Exists(SettingsFile))
+                _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFile)) ?? new();
+            // Migrate the previous preview's EXE selection to its containing game folder.
+            if (string.IsNullOrWhiteSpace(_settings.GameDirectory) && !string.IsNullOrWhiteSpace(_settings.GameExecutable))
+                _settings.GameDirectory = Path.GetDirectoryName(_settings.GameExecutable);
+        }
         catch (Exception ex) { WriteLog("Settings load failed: " + ex.Message); }
     }
 
     private void SaveSettings()
     {
-        try { Directory.CreateDirectory(_dataDirectory); File.WriteAllText(SettingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true })); }
+        try
+        {
+            Directory.CreateDirectory(_dataDirectory);
+            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
+        }
         catch (Exception ex) { MessageBox.Show("Не удалось сохранить настройки: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error); }
         RefreshPaths();
     }
 
     private void RefreshPaths()
     {
-        GamePathText.Text = string.IsNullOrWhiteSpace(_settings.GameExecutable) ? "Папка игры не выбрана" : _settings.GameExecutable;
+        GamePathText.Text = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? "Папка игры не выбрана" : _settings.GameDirectory;
         SavePathText.Text = string.IsNullOrWhiteSpace(_settings.SaveDirectory) ? "Папка сохранений не выбрана" : _settings.SaveDirectory;
-        SettingsGamePath.Text = string.IsNullOrWhiteSpace(_settings.GameExecutable) ? "Не выбран" : _settings.GameExecutable;
+        SettingsGamePath.Text = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? "Не выбрана" : _settings.GameDirectory;
         SettingsSavePath.Text = string.IsNullOrWhiteSpace(_settings.SaveDirectory) ? "Не выбрана" : _settings.SaveDirectory;
     }
 
     private void SelectGame_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "Выбери исполняемый файл игры", Filter = "Исполняемые файлы (*.exe)|*.exe|Все файлы (*.*)|*.*", CheckFileExists = true };
-        if (dialog.ShowDialog() != true) return;
-        _settings.GameExecutable = dialog.FileName; SaveSettings();
-        GameStatusText.Text = "Путь к игре сохранён. ARMY запустит выбранный EXE напрямую.";
-        WriteLog("Game executable selected.");
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Выбери главную папку, в которую установлена игра",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+        if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
+            dialog.SelectedPath = _settings.GameDirectory;
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+
+        _settings.GameDirectory = dialog.SelectedPath;
+        SaveSettings();
+        var executable = FindGameExecutable(_settings.GameDirectory);
+        GameStatusText.Text = executable is null
+            ? "Папка выбрана, но ARMY пока не распознал файл запуска игры. Проверь, что это папка установленной игры."
+            : "Игра обнаружена: " + Path.GetFileName(executable);
+        WriteLog("Game directory selected: " + _settings.GameDirectory);
+    }
+
+    private static string? FindGameExecutable(string gameDirectory)
+    {
+        if (!Directory.Exists(gameDirectory)) return null;
+        try
+        {
+            // Search the selected installation for likely GTA game executables,
+            // excluding uninstallers, crash reporters and setup utilities.
+            var candidates = Directory.EnumerateFiles(gameDirectory, "*.exe", SearchOption.AllDirectories)
+                .Where(path =>
+                {
+                    var name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                    return (name.Contains("gta") || name.Contains("grandtheftauto") || name.Contains("grand_theft_auto"))
+                        && !name.Contains("uninstall") && !name.Contains("crash") && !name.Contains("setup")
+                        && !name.Contains("redist") && !name.Contains("benchmark");
+                })
+                .OrderBy(path => Path.GetFileName(path).Equals("GTA6.exe", StringComparison.OrdinalIgnoreCase) ? 0
+                    : Path.GetFileName(path).Equals("GTAVI.exe", StringComparison.OrdinalIgnoreCase) ? 1
+                    : Path.GetFileName(path).Equals("GTA5.exe", StringComparison.OrdinalIgnoreCase) ? 2 : 3)
+                .ThenBy(path => path.Length)
+                .ToList();
+            return candidates.FirstOrDefault();
+        }
+        catch (Exception) { return null; }
     }
 
     private void Play_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_settings.GameExecutable) || !File.Exists(_settings.GameExecutable))
-        { MessageBox.Show("Сначала выбери существующий EXE-файл игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
+        {
+            MessageBox.Show("Сначала выбери папку установленной игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var executable = FindGameExecutable(_settings.GameDirectory);
+        if (executable is null)
+        {
+            MessageBox.Show("В выбранной папке не найден распознаваемый EXE-файл GTA. Убедись, что выбрана именно папка установленной игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         try
         {
-            Process.Start(new ProcessStartInfo(_settings.GameExecutable) { WorkingDirectory = Path.GetDirectoryName(_settings.GameExecutable)!, UseShellExecute = true });
-            GameStatusText.Text = "Команда запуска передана Windows. Дальнейшая загрузка зависит от игры и установленных компонентов.";
-            WriteLog("Launch requested.");
+            Process.Start(new ProcessStartInfo(executable)
+            {
+                WorkingDirectory = Path.GetDirectoryName(executable)!,
+                UseShellExecute = true
+            });
+            GameStatusText.Text = "Найден файл " + Path.GetFileName(executable) + ". Команда запуска передана Windows.";
+            WriteLog("Launch requested: " + executable);
         }
-        catch (Exception ex) { GameStatusText.Text = "Не удалось запустить игру."; MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error); WriteLog("Launch failed: " + ex); }
+        catch (Exception ex)
+        {
+            GameStatusText.Text = "Не удалось запустить игру.";
+            MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Launch failed: " + ex);
+        }
     }
 
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
@@ -86,7 +157,7 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_settings.SaveDirectory) || !Directory.Exists(_settings.SaveDirectory))
         { MessageBox.Show("Сначала выбери папку сохранений.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var dialog = new OpenFileDialog { Title = "Выбери файл сохранения для импорта", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Выбери файл сохранения для импорта", Filter = "Все файлы (*.*)|*.*", CheckFileExists = true };
         if (dialog.ShowDialog() != true) return;
         var destination = Path.Combine(_settings.SaveDirectory, Path.GetFileName(dialog.FileName));
         if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
@@ -122,5 +193,5 @@ public partial class MainWindow : Window
     {
         try { Directory.CreateDirectory(Path.Combine(_dataDirectory, "logs")); File.AppendAllText(Path.Combine(_dataDirectory, "logs", "army.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}"); } catch { }
     }
-    private sealed class AppSettings { public string? GameExecutable { get; set; } public string? SaveDirectory { get; set; } }
+    private sealed class AppSettings { public string? GameDirectory { get; set; } public string? GameExecutable { get; set; } public string? SaveDirectory { get; set; } }
 }
