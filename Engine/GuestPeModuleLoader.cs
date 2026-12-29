@@ -107,7 +107,9 @@ public sealed class GuestPeModuleLoader
                 new GuestLoadedPeModule(moduleName, image, resolver),
                 [],
                 mapping.Limitations.Concat(inspection.Limitations)
-                    .Concat(registration.Limitations).ToArray());
+                    .Concat(registration.Limitations)
+                    .Append("Module entry points, DllMain, TLS callbacks and dependency loading are not executed by this loader.")
+                    .ToArray());
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
                                    OutOfMemoryException or AccessViolationException or OverflowException)
