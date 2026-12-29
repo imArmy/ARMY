@@ -249,6 +249,38 @@ public static class NativeGpuInterop
                     return $"texture sampling: quadrant {index} mismatch (0x{textureQuadrants[index]:X8})";
             }
 
+            var guestCommands = new[]
+            {
+                new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 101, Size: 4096),
+                new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 102, Size: 4096),
+                new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 101, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopySource),
+                new GuestGpuCommand(GuestGpuCommandKind.Transition, Resource: 102, Before: GuestGpuResourceState.Common, After: GuestGpuResourceState.CopyDestination),
+                new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 101, OtherResource: 102,
+                    Offset: 128, OtherOffset: 256, Size: 512),
+                new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 101),
+                new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 102)
+            };
+            var translation = new D3D12GuestCommandTranslator().Translate(guestCommands);
+            if (!translation.IsValid)
+                return "guest GPU command translation failed: " + string.Join("; ", translation.Errors);
+
+            byte[] guestSource = new byte[4096];
+            for (int index = 0; index < guestSource.Length; index++)
+                guestSource[index] = (byte)((index * 23 + 0x47) & 0xFF);
+            ulong expectedGuestChecksum = 14695981039346656037UL;
+            for (int index = 128; index < 128 + 512; index++)
+            {
+                expectedGuestChecksum ^= guestSource[index];
+                expectedGuestChecksum *= 1099511628211UL;
+            }
+
+            var execution = D3D12GuestCommandExecutor.Execute(context, translation,
+                new Dictionary<uint, byte[]> { [101] = guestSource }, 5000);
+            if (!execution.IsSuccess)
+                return "guest GPU command execution failed: " + string.Join("; ", execution.Errors);
+            if (execution.CopyChecksums.Count != 1 || execution.CopyChecksums[0] != expectedGuestChecksum)
+                return "guest GPU command execution readback checksum mismatch";
+
             byte red = (byte)(pixel & 0xFF);
             byte green = (byte)((pixel >> 8) & 0xFF);
             byte blue = (byte)((pixel >> 16) & 0xFF);
@@ -257,7 +289,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · buffer region copy OK · compute shader OK · vertex/pixel pipeline OK · texture upload/sampling OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · buffer region copy OK · guest command execution OK · compute shader OK · vertex/pixel pipeline OK · texture upload/sampling OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
