@@ -1332,6 +1332,21 @@ public partial class MainWindow : Window
         HomeView.Visibility = view == "home" ? Visibility.Visible : Visibility.Collapsed;
         SavesView.Visibility = view == "saves" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        // Keep the sidebar highlight synchronized with the visible page.
+        SetNavigationSelection(HomeNavButton, view == "home");
+        SetNavigationSelection(SavesNavButton, view == "saves");
+        SetNavigationSelection(SettingsNavButton, view == "settings");
+    }
+
+    private void SetNavigationSelection(Button button, bool selected)
+    {
+        button.Background = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentSoft")
+            : System.Windows.Media.Brushes.Transparent;
+        button.BorderBrush = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentBorder")
+            : System.Windows.Media.Brushes.Transparent;
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowView("home");
     private void Saves_Click(object sender, RoutedEventArgs e) => ShowView("saves");
