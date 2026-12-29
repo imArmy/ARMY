@@ -508,38 +508,11 @@ var checks = new List<(string Name, Action Run)>
         Assert(overlapBlocked && alignmentBlocked,
             "Overlapping and unaligned preferred ranges must be rejected.");
     }),
-    ("Build a backend-owned compatibility launch plan", () =>
+    ("Register only the ARMY Native backend", () =>
     {
-        using var temp = new TemporaryDirectory();
-        var gameDirectory = Path.Combine(temp.Path, "Game");
-        var runtimeDirectory = Path.Combine(temp.Path, "Runtime");
-        Directory.CreateDirectory(gameDirectory);
-        Directory.CreateDirectory(runtimeDirectory);
-        File.WriteAllText(Path.Combine(gameDirectory, "GTA6.exe"), "game");
-        File.WriteAllText(Path.Combine(runtimeDirectory, "vodka-continued.exe"), "runtime");
-        File.WriteAllText(Path.Combine(runtimeDirectory, "vodka-continued-launcher.exe"), "launcher");
-
-        var plan = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "vodka-continued");
-        Assert(plan.Backend.Id == "vodka-continued", "Unexpected backend selected.");
-        Assert(plan.RuntimeExecutable == Path.Combine(runtimeDirectory, "vodka-continued.exe"),
-            "The backend did not own the runtime executable path.");
-        Assert(plan.Arguments.SequenceEqual(new[]
-        {
-            "run", Path.Combine(gameDirectory, "GTA6.exe"), "--execute", "--console", "series-s"
-        }), "The backend returned an unexpected CLI argument list.");
-    }),
-    ("Reject missing runtime files during preflight", () =>
-    {
-        using var temp = new TemporaryDirectory();
-        var gameDirectory = Path.Combine(temp.Path, "Game");
-        var runtimeDirectory = Path.Combine(temp.Path, "Runtime");
-        Directory.CreateDirectory(gameDirectory);
-        Directory.CreateDirectory(runtimeDirectory);
-        File.WriteAllText(Path.Combine(gameDirectory, "GTA6.exe"), "game");
-        var threw = false;
-        try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "vodka-continued"); }
-        catch (InvalidOperationException ex) { threw = ex.Message.Contains("runtime", StringComparison.OrdinalIgnoreCase); }
-        Assert(threw, "Missing runtime executables must block launch-plan creation.");
+        var backends = new RuntimeBackendRegistry().Backends;
+        Assert(backends.Count == 1 && backends[0].Descriptor.Id == "army-native",
+            "The default registry must not include third-party compatibility backends.");
     }),
     ("Keep ARMY Native non-launchable until implemented", () =>
     {
