@@ -149,6 +149,18 @@ var checks = new List<(string Name, Action Run)>
         Assert(!resolver.TryResolve(new GuestImportRequest("kernel32.dll", "LoadLibraryW", null), out _),
             "Unregistered host DLLs must never be loaded implicitly.");
     }),
+    ("Preserve explicit Xbox kernel executable module names", () =>
+    {
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("xboxkrnl.exe", new[]
+        {
+            new GuestExport("KeQueryPerformanceCounter", 1, 0x0000000200001000)
+        });
+        Assert(resolver.TryResolve(
+            new GuestImportRequest("XBOXKRNL.EXE", "KeQueryPerformanceCounter", null),
+            out var address) && address == 0x0000000200001000,
+            "An explicit .exe guest module name must be preserved during normalization.");
+    }),
     ("Resolve guest import sets atomically", () =>
     {
         var resolver = new GuestImportResolver();
