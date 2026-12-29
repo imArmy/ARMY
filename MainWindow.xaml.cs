@@ -406,8 +406,9 @@ public partial class MainWindow : Window
         var xessReady = File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"));
         var sdlReady = File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"));
         var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
+        var mfgReady = File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"));
         if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady &&
-            streamlineReady && fsrReady && xessReady && sdlReady) return;
+            streamlineReady && fsrReady && xessReady && sdlReady && mfgReady) return;
 
         var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
         if (!File.Exists(script))
@@ -458,6 +459,7 @@ public partial class MainWindow : Window
         if (!File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
         if (!File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"))) missing.Add("XeSS");
         if (!File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"))) missing.Add("SDL3");
+        if (!File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"))) missing.Add("MFG Unlocker");
         if (missing.Count > 0)
             throw new InvalidOperationException("Установщик завершился, но не найдены файлы компонентов: " + string.Join(", ", missing));
         File.WriteAllText(runtimeMarker, "D3D12, DLSS, Streamline, MFG, FSR, XeSS, SDL3");
@@ -523,8 +525,6 @@ public partial class MainWindow : Window
         foreach (var pair in _settings.CustomEnvironment)
             startInfo.Environment[pair.Key] = pair.Value;
 
-        var mfg = Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll");
-        if (File.Exists(mfg)) startInfo.Environment["LARP_MFG_UNLOCKER"] = mfg;
     }
 
     private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
