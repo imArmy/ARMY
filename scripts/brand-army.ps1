@@ -536,6 +536,13 @@ Get-ChildItem -LiteralPath (Join-Path $root 'launcher\src') -Recurse -Filter '*.
 $releaseBuildPath = Join-Path $root 'scripts\build-release.ps1'
 $releaseBuildText = Get-Content -LiteralPath $releaseBuildPath -Raw -Encoding UTF8
 $releaseBuildText = $releaseBuildText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
+# The upstream launcher is built and fingerprint-checked as
+# vodka-continued-launcher.exe. Rename only its packaged copy after validation.
+$releaseBuildText = $releaseBuildText.Replace("@('ARMY-CORE.exe', 'vodka-continued-launcher.exe', 'LICENSE'", "@('ARMY-CORE.exe', 'ARMY.exe', 'LICENSE'")
+$releaseBuildText = $releaseBuildText.Replace("Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $payload 'vodka-continued-launcher.exe')", "Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $payload 'ARMY.exe')")
+$releaseBuildText = $releaseBuildText.Replace("@('vodka-continued.exe', 'vodka-continued-launcher.exe')", "@('ARMY-CORE.exe', 'ARMY.exe')")
+$releaseBuildText = $releaseBuildText.Replace("$program = $name -in 'vodka-continued.exe', 'vodka-continued-launcher.exe'", "$program = $name -in 'ARMY-CORE.exe', 'ARMY.exe'")
+
 $releaseBuildText = $releaseBuildText.Replace('vodka-continued-win64', 'army-core-win64')
 $releaseBuildText = $releaseBuildText.Replace('Vodka-Continued-Setup.exe', 'ARMY-Setup.exe')
 $releaseBuildText = $releaseBuildText.Replace("'^(vodka-native\.exe|", "'^(ARMY-NATIVE-FPS\.exe|")
