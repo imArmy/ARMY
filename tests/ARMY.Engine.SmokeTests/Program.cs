@@ -110,6 +110,15 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.Success && memory.AllocatedBytes == 0,
             "Out-of-file section data must be rejected before mapping.");
     }),
+    ("Reject unsupported PE section alignment", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1800u).CopyTo(bytes, 0xB8);
+        var result = new GuestPeImageMapper().Map(bytes, memory);
+        Assert(!result.Success && memory.AllocatedBytes == 0,
+            "Non-power-of-two section alignment must be rejected before mapping.");
+    }),
     ("Reject writable-executable PE sections", () =>
     {
         var memory = new GuestAddressSpace();
