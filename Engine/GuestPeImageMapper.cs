@@ -176,12 +176,22 @@ public sealed class GuestPeImageMapper
                 (ulong)virtualAddress + mappedSize > sizeOfImage)
                 return Failure($"Section '{name}' has an invalid virtual range.");
             if (rawSize > 0 && (!Fits(data.Length, rawPointer, rawSize) ||
+                rawPointer < sizeOfHeaders ||
                 rawPointer % fileAlignment != 0 || rawSize % fileAlignment != 0))
                 return Failure($"Section '{name}' has an invalid raw file range.");
             if ((characteristics & SectionMemWrite) != 0 && (characteristics & SectionMemExecute) != 0)
                 return Failure($"Section '{name}' requests writable+executable memory, which ARMY rejects (W^X).");
 
             sections.Add(new Section(name, virtualSize, virtualAddress, rawSize, rawPointer, characteristics));
+        }
+
+        var rawSections = sections.Where(s => s.RawSize > 0).OrderBy(s => s.RawPointer).ToArray();
+        ulong previousRawEnd = sizeOfHeaders;
+        foreach (var section in rawSections)
+        {
+            if (section.RawPointer < previousRawEnd)
+                return Failure($"Section '{section.Name}' overlaps the PE headers or another raw section.");
+            previousRawEnd = (ulong)section.RawPointer + section.RawSize;
         }
 
         var ordered = sections.OrderBy(s => s.VirtualAddress).ToArray();
