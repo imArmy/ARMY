@@ -26,6 +26,8 @@ jobs:
         run: cmake --build out/ArmyNativeGpu --config Release
       - name: Test ARMY Native GPU ABI
         run: ctest --test-dir out/ArmyNativeGpu -C Release --output-on-failure
+      - name: Run ARMY Native GPU smoke test details
+        run: .\\out\\ArmyNativeGpu\\Release\\ArmyNativeGpuSmoke.exe
       - name: Run ARMY Core smoke tests
         run: dotnet run --project tests/ARMY.Engine.SmokeTests/ARMY.Engine.SmokeTests.csproj --configuration Release
       - name: Publish self-contained Windows x64
