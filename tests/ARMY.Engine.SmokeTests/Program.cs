@@ -94,6 +94,13 @@ var checks = new List<(string Name, Action Run)>
             "A preferred-base collision must fail without leaking or freeing another region.");
         Assert(memory.Free(reserved), "The pre-existing guest allocation should remain intact.");
     }),
+    ("Release partial PE mappings when the guest memory budget is exhausted", () =>
+    {
+        var memory = new GuestAddressSpace(maximumBytes: GuestAddressSpace.PageSize);
+        var result = new GuestPeImageMapper().Map(CreatePe32PlusFixture(), memory);
+        Assert(!result.Success && memory.AllocatedBytes == 0,
+            "A failed multi-region map must release its already allocated headers.");
+    }),
     ("Reject PE sections that point beyond the file", () =>
     {
         var memory = new GuestAddressSpace();
