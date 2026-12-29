@@ -258,3 +258,84 @@ if ($actualShaderPack -cne $pinnedShaderPack) {
 if (-not $releaseScript.Contains($oldCheck)) { throw 'Could not locate upstream shader fingerprint check for safe patch.' }
 $releaseScript = $releaseScript.Replace($oldCheck, $newCheck)
 Set-Content -LiteralPath $releaseScriptPath -Value $releaseScript -Encoding UTF8
+
+
+# ARMY public interface defaults: Russian first, four official ARMY palettes.
+$mainPath = Join-Path $root 'launcher\src\main.ts'
+$main = Get-Content -LiteralPath $mainPath -Raw -Encoding UTF8
+$oldLanguageInit = "await setLanguage(state.config.language, state.boot.systemLanguage).catch(() => setLanguage('en', null))"
+$newLanguageInit = @'
+if (state.config.language -eq 'auto') {
+    state.config.language = 'ru'
+    void saveConfig().catch(() => {})
+}
+await setLanguage(state.config.language, state.boot.systemLanguage).catch(() => setLanguage('ru', null))
+'@
+if (-not $main.Contains($oldLanguageInit)) { throw 'Could not locate launcher language initialization.' }
+$main = $main.Replace($oldLanguageInit, $newLanguageInit.Trim())
+Set-Content -LiteralPath $mainPath -Value $main -Encoding UTF8
+
+# Four supported presets reuse the runtime's existing preset IDs, so switching
+# themes changes only presentation and cannot invalidate saved runtime settings.
+$palettePath = Join-Path $root 'launcher\src\palette.ts'
+$palette = Get-Content -LiteralPath $palettePath -Raw -Encoding UTF8
+$paletteStart = $palette.IndexOf('export const PALETTE_PRESETS: PalettePreset[] = [')
+$markerIndex = $palette.IndexOf('// Preserve saved palettes', $paletteStart)
+$paletteEnd = $palette.LastIndexOf(']', $markerIndex)
+if ($paletteStart -lt 0 -or $markerIndex -lt 0 -or $paletteEnd -lt $paletteStart) { throw 'Could not locate palette preset list.' }
+$armyPalettes = @'
+const armyPalette = (
+  bg: string, elevated: string, surface: string, hover: string,
+  border: string, borderStrong: string, fg: string, muted: string,
+  subtle: string, accent: string, accentFg: string, ok: string,
+  warn: string, danger: string,
+): Record<string, string> => ({
+  bg, 'bg-elevated': elevated, surface, 'surface-hover': hover,
+  border, 'border-strong': borderStrong, fg, 'fg-muted': muted,
+  'fg-subtle': subtle, accent, 'accent-fg': accentFg, ok, warn, danger,
+})
+
+export const PALETTE_PRESETS: PalettePreset[] = [
+  {
+    id: 'ember', backendPreset: 'ember', name: 'Violet Night',
+    tagline: 'Black and deep electric violet', scheme: 'dark',
+    tokens: armyPalette('#090611','#120b20','#1b1030','#281743','#392653','#69439a','#f5edff','#cbb8e8','#9880b7','#a56aff','#ffffff','#65e6b1','#ffc66d','#ff718d'),
+  },
+  {
+    id: 'obsidian', backendPreset: 'obsidian', name: 'Cyber Blue',
+    tagline: 'Graphite with electric blue', scheme: 'dark',
+    tokens: armyPalette('#080d16','#101827','#172337','#20324b','#2c4564','#4776a8','#edf6ff','#b3c9e2','#819bb9','#4aa3ff','#06111f','#65e6b1','#ffc66d','#ff718d'),
+  },
+  {
+    id: 'vice', backendPreset: 'vice', name: 'Sunset',
+    tagline: 'Dark graphite and warm sunset orange', scheme: 'dark',
+    tokens: armyPalette('#100a0a','#1c1110','#291815','#392019','#4c2b22','#87503a','#fff2e9','#e4c2ad','#b99582','#ff914d','#1b0c06','#65e6b1','#ffd166','#ff718d'),
+  },
+  {
+    id: 'ocean', backendPreset: 'ocean', name: 'Emerald',
+    tagline: 'Deep forest green and emerald light', scheme: 'dark',
+    tokens: armyPalette('#07110e','#0d1d17','#14291f','#1d392b','#2b4d3a','#4d8062','#edfff4','#b5d8c3','#83ad94','#39d98a','#06170e','#65e6b1','#ffc66d','#ff718d'),
+  },
+]
+'@
+$palette = $palette.Substring(0, $paletteStart) + $armyPalettes + [Environment]::NewLine + [Environment]::NewLine + $palette.Substring($paletteEnd + 1)
+Set-Content -LiteralPath $palettePath -Value $palette -Encoding UTF8
+
+# Replace visible upstream references in launcher source and translation catalogs.
+Get-ChildItem -LiteralPath (Join-Path $root 'launcher\src') -Recurse -Filter '*.ts' -File | ForEach-Object {
+    $content = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
+    $content = $content.Replace('git.gtahub.st/ClemEsBot1/vodka-continued', 'github.com/imArmy/ARMY')
+    $content = $content.Replace('git.gtahub.st', 'github.com/imArmy/ARMY')
+    $content = $content.Replace('Check for updates (GitHub, mirror github.com/imArmy/ARMY)', 'Check for ARMY updates (GitHub)')
+    Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
+}
+
+# Make sure all public labels in the Russian catalog use ARMY terminology.
+$ruPath = Join-Path $root 'launcher\src\locales\ru.ts'
+$ru = Get-Content -LiteralPath $ruPath -Raw -Encoding UTF8
+$ru = $ru.Replace('VODKA', 'ARMY').Replace('Vodka Continued', 'ARMY')
+$ru = $ru.Replace('vodka-continued-win64.zip', 'ARMY-Windows-x64.zip')
+$ru = $ru.Replace('git.gtahub.st', 'github.com/imArmy/ARMY')
+Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
+
+Write-Host 'ARMY language and four-theme configuration applied.'
