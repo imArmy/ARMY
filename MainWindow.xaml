@@ -1,0 +1,129 @@
+<Window x:Class="ARMY.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ARMY" Width="1180" Height="760" MinWidth="940" MinHeight="620"
+        WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" Loaded="Window_Loaded">
+    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Background="{DynamicResource WindowBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="58"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="30"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" CornerRadius="14,14,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid Margin="18,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource AccentBrush}">
+                            <TextBlock Text="A" FontWeight="Bold" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="ARMY" FontSize="17" FontWeight="Bold" Margin="11,0,0,0" VerticalAlignment="Center" LetterSpacing="2"/>
+                        <TextBlock Text=" / GTA VI HUB" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="12,3,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="—" Width="38" Padding="5" Click="Minimize_Click" Margin="0,0,6,0"/>
+                        <Button Content="□" Width="38" Padding="5" Click="Maximize_Click" Margin="0,0,6,0"/>
+                        <Button Content="✕" Width="38" Padding="5" Click="Close_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="218"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Background="{DynamicResource PanelBrush}">
+                    <DockPanel Margin="14">
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
+                            <TextBlock Text="ARMY LAUNCHER" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="8,0,0,8"/>
+                            <TextBlock Text="Version 0.1.0 • Preview" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="8,0,0,0"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="WORKSPACE" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="8,12,0,12"/>
+                            <Button x:Name="NavHome" Content="⌂   Обзор" HorizontalContentAlignment="Left" Click="Home_Click" Margin="0,0,0,7"/>
+                            <Button x:Name="NavCompat" Content="◈   Совместимость" HorizontalContentAlignment="Left" Click="Compat_Click" Margin="0,0,0,7"/>
+                            <Button x:Name="NavSettings" Content="⚙   Настройки" HorizontalContentAlignment="Left" Click="Settings_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Grid Grid.Column="1" Margin="30,25,30,20">
+                    <Grid x:Name="DashboardView">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="WelcomeTitle" Text="ТВОЯ ИГРОВАЯ СТАНЦИЯ" FontSize="25" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="WelcomeSubtitle" Text="Центр управления совместимостью GTA VI на Windows." Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"/>
+                        </StackPanel>
+                        <Grid Grid.Row="1" Margin="0,26,0,22">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Border Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="18" Margin="0,0,12,0">
+                                <StackPanel><TextBlock Text="ПЛАТФОРМА" FontSize="10" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="OsValue" Text="Windows" FontSize="18" FontWeight="SemiBold" Margin="0,9,0,0"/><TextBlock Text="Операционная система" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="18" Margin="0,0,12,0">
+                                <StackPanel><TextBlock Text="ПРОЦЕССОР" FontSize="10" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="CpuValue" Text="Определение..." FontSize="16" FontWeight="SemiBold" Margin="0,9,0,0" TextWrapping="Wrap"/><TextBlock Text="CPU" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="18">
+                                <StackPanel><TextBlock Text="ВИДЕОКАРТА" FontSize="10" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="GpuValue" Text="Определение..." FontSize="16" FontWeight="SemiBold" Margin="0,9,0,0" TextWrapping="Wrap"/><TextBlock Text="GPU" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+                            </Border>
+                        </Grid>
+                        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" CornerRadius="12" Padding="22">
+                            <StackPanel>
+                                <TextBlock x:Name="QuickTitle" Text="БЫСТРЫЙ ДОСТУП" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="QuickDescription" Text="ARMY помогает проверять систему и открывать официальные ресурсы проекта. Игровые файлы GTA VI не распространяются." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,18"/>
+                                <WrapPanel>
+                                    <Button x:Name="CheckButton" Content="Проверить систему" Background="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource AccentBrush}" Click="CheckSystem_Click" Margin="0,0,10,0"/>
+                                    <Button x:Name="RockstarButton" Content="Rockstar Games" Click="Rockstar_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="StatusText" Text="Готов к работе." Foreground="{DynamicResource MutedBrush}" Margin="0,18,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Grid x:Name="CompatibilityView" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="CompatTitle" Text="СОВМЕСТИМОСТЬ" FontSize="25" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="CompatIntro" Text="Проверка базовых параметров Windows. Это не подтверждает совместимость конкретного неофициального порта." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,20"/>
+                            <Border Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="20">
+                                <StackPanel>
+                                    <TextBlock x:Name="CompatOs" Text="ОС: —" Margin="0,0,0,12"/>
+                                    <TextBlock x:Name="CompatArch" Text="Архитектура: —" Margin="0,0,0,12"/>
+                                    <TextBlock x:Name="CompatRam" Text="Оперативная память: —" Margin="0,0,0,12"/>
+                                    <TextBlock x:Name="CompatCpu" Text="Процессор: —" Margin="0,0,0,12"/>
+                                    <TextBlock x:Name="CompatGpu" Text="Видеокарта: —"/>
+                                    <Button x:Name="RefreshCompatButton" Content="Обновить данные" HorizontalAlignment="Left" Click="CheckSystem_Click" Margin="0,20,0,0"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="SettingsView" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="SettingsTitle" Text="НАСТРОЙКИ" FontSize="25" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="SettingsIntro" Text="Настрой внешний вид ARMY." Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,22"/>
+                            <Border Background="{DynamicResource CardBrush}" CornerRadius="12" Padding="20" MaxWidth="520" HorizontalAlignment="Left">
+                                <StackPanel>
+                                    <TextBlock x:Name="ThemeLabel" Text="Цветовая тема" FontWeight="SemiBold"/>
+                                    <ComboBox x:Name="ThemeCombo" SelectedIndex="0" SelectionChanged="ThemeCombo_SelectionChanged" Margin="0,9,0,20" Padding="8">
+                                        <ComboBoxItem Content="Violet Night"/>
+                                        <ComboBoxItem Content="Cyber Blue"/>
+                                        <ComboBoxItem Content="Sunset"/>
+                                        <ComboBoxItem Content="Emerald"/>
+                                        <ComboBoxItem Content="Light"/>
+                                        <ComboBoxItem Content="OLED Black"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="LanguageLabel" Text="Язык" FontWeight="SemiBold"/>
+                                    <ComboBox x:Name="LanguageCombo" SelectedIndex="0" SelectionChanged="LanguageCombo_SelectionChanged" Margin="0,9,0,0" Padding="8">
+                                        <ComboBoxItem Content="Русский"/>
+                                        <ComboBoxItem Content="English"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+            <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" CornerRadius="0,0,14,14">
+                <DockPanel Margin="16,0">
+                    <TextBlock Text="●" Foreground="#35C98A" VerticalAlignment="Center" FontSize="9"/>
+                    <TextBlock x:Name="FooterStatus" Text="  SYSTEM READY" Foreground="{DynamicResource MutedBrush}" FontSize="10" VerticalAlignment="Center"/>
+                    <TextBlock Text="ARMY • BUILT FOR WINDOWS" Foreground="{DynamicResource MutedBrush}" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
