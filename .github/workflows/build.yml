@@ -124,7 +124,17 @@ jobs:
           В сборку включён изменённый код Vodka Continued под GPL-3.0-or-later. Основа проекта: Vodka Continued (GPL-3.0-or-later), исходники и сведения об авторах сохранены в LICENSE и THIRD-PARTY-LICENSES
           Сведения об авторах, лицензии и сторонних компонентах находятся в LICENSE, native/NOTICE.md, native/CREDITS.md и native/THIRD-PARTY-LICENSES.txt.
           '@ | Set-Content -LiteralPath (Join-Path $stage 'README_RU.txt') -Encoding UTF8
-          Copy-Item (Join-Path $stage 'README.md') (Join-Path $stage 'README_EN.txt') -Force
+          @'
+          # ARMY — Windows x64
+
+          ARMY is a custom launcher and compatibility runtime package. Extract the complete archive to a dedicated folder and start ARMY.exe. Keep the native and shader-replace folders beside the executables.
+
+          Select a legally acquired supported game installation in the launcher and complete its compatibility checks. The package targets Windows 11 x64 and a compatible DirectX 12 graphics adapter.
+
+          GPU memory profiles are presets, not guaranteed frame-rate promises. Performance depends on the game version, graphics adapter, driver, CPU, memory and settings. The experimental native renderer is not a universal replacement for the compatibility renderer.
+
+          Third-party component notices, author credits and source-license terms are included in LICENSE, THIRD-PARTY-LICENSES and the native notices.
+          '@ | Set-Content -LiteralPath (Join-Path $stage 'README_EN.txt') -Encoding UTF8
           New-Item -ItemType Directory -Force -Path distribution | Out-Null
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath 'distribution/ARMY-Windows-x64.zip' -CompressionLevel Optimal -Force
           Get-FileHash 'distribution/ARMY-Windows-x64.zip' -Algorithm SHA256
