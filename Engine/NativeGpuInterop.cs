@@ -42,6 +42,21 @@ public static class NativeGpuInterop
         uint timeoutMs,
         out ulong checksum);
 
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CreateBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CreateBuffer(IntPtr context, ulong sizeBytes, uint heapType, out IntPtr buffer);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_WriteUploadBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int WriteUploadBuffer(IntPtr buffer, IntPtr data, ulong sizeBytes);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_DestroyBuffer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void DestroyBuffer(IntPtr buffer);
+
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_CopyBufferRegionAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CopyBufferRegionAndReadback(
+        IntPtr context, IntPtr source, IntPtr destination,
+        ulong sourceOffset, ulong destinationOffset, ulong sizeBytes,
+        uint timeoutMs, out ulong checksum);
+
     [DllImport(LibraryName, EntryPoint = "ArmyNative_RunComputeShaderAndReadback", CallingConvention = CallingConvention.Cdecl)]
     private static extern int RunComputeShaderAndReadback(
         IntPtr context,
@@ -122,6 +137,51 @@ public static class NativeGpuInterop
                 pinned.Free();
             }
 
+            IntPtr uploadBuffer = IntPtr.Zero;
+            IntPtr defaultBuffer = IntPtr.Zero;
+            try
+            {
+                result = CreateBuffer(context, 4096, 1, out uploadBuffer);
+                if (result != 0) return $"GPU upload buffer creation failed (HRESULT 0x{unchecked((uint)result):X8})";
+                result = CreateBuffer(context, 4096, 0, out defaultBuffer);
+                if (result != 0) return $"GPU default buffer creation failed (HRESULT 0x{unchecked((uint)result):X8})";
+
+                byte[] regionPayload = new byte[4096];
+                for (int index = 0; index < regionPayload.Length; index++)
+                    regionPayload[index] = (byte)((index * 19 + 0x31) & 0xFF);
+                var regionPin = GCHandle.Alloc(regionPayload, GCHandleType.Pinned);
+                try
+                {
+                    result = WriteUploadBuffer(uploadBuffer, regionPin.AddrOfPinnedObject(), (ulong)regionPayload.Length);
+                    if (result != 0) return $"GPU upload buffer write failed (HRESULT 0x{unchecked((uint)result):X8})";
+                }
+                finally
+                {
+                    regionPin.Free();
+                }
+
+                const int sourceOffset = 128;
+                const int destinationOffset = 256;
+                const int regionSize = 512;
+                ulong expectedRegionChecksum = 14695981039346656037UL;
+                for (int index = sourceOffset; index < sourceOffset + regionSize; index++)
+                {
+                    expectedRegionChecksum ^= regionPayload[index];
+                    expectedRegionChecksum *= 1099511628211UL;
+                }
+                result = CopyBufferRegionAndReadback(context, uploadBuffer, defaultBuffer,
+                    sourceOffset, destinationOffset, regionSize, 5000, out ulong actualRegionChecksum);
+                if (result != 0)
+                    return $"GPU buffer region copy failed (HRESULT 0x{unchecked((uint)result):X8})";
+                if (actualRegionChecksum != expectedRegionChecksum)
+                    return $"GPU buffer region copy checksum mismatch ({actualRegionChecksum:X16})";
+            }
+            finally
+            {
+                if (defaultBuffer != IntPtr.Zero) DestroyBuffer(defaultBuffer);
+                if (uploadBuffer != IntPtr.Zero) DestroyBuffer(uploadBuffer);
+            }
+
             const uint computeElementCount = 1024;
             ulong expectedComputeChecksum = 14695981039346656037UL;
             for (uint index = 0; index < computeElementCount; index++)
@@ -197,7 +257,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · vertex/pixel pipeline OK · texture upload/sampling OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · buffer region copy OK · compute shader OK · vertex/pixel pipeline OK · texture upload/sampling OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
