@@ -550,7 +550,7 @@ var checks = new List<(string Name, Action Run)>
         Directory.CreateDirectory(runtimeDirectory);
         File.WriteAllText(Path.Combine(gameDirectory, "GTA6.exe"), "game");
         var threw = false;
-        try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "army-native"); }
+        try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory); }
         catch (NotSupportedException) { threw = true; }
         Assert(threw, "ARMY Native must not be exposed as a working runtime.");
     }),
