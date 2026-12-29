@@ -43,20 +43,19 @@ Managed-исполнитель D3D12 принимает проверенный �
 
 ### Текущая граница backend
 
-- The host resolves the selected game folder and installs/verifies runtime packages.
-- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
-- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
-- The compatibility backend is not mistaken for the ARMY Native graphics engine.
+- Host проверяет выбранную папку игры и формирует preflight-отчёт; установка стороннего compatibility runtime удалена.
+- Core выбирает зарегистрированный backend. В текущей сборке зарегистрирован только ARMY Native.
+- ARMY Native намеренно отклоняет запуск игры, пока loader, CPU, системные сервисы и renderer не готовы.
+- Host отвечает за окно, настройки, диагностику и жизненный цикл собственных процессов ARMY; сторонний runtime не скачивается, не запускается и не маскируется.
 
 ### Этапы
 
 1. Зафиксировать границы модулей и проверяемые контракты.
-2. Разобрать исходный код и зависимости текущего upstream runtime.
-3. Подключить текущий runtime через backend-адаптер, сохраняя атрибуцию.
-4. Переносить независимые подсистемы только после тестов и проверки лицензий.
-5. Разрабатывать собственные графические и compatibility-модули по отдельности. Первый нативный модуль уже проверяет DXGI-адаптеры и создание D3D12 device; далее нужны ресурсная модель, очереди/командные списки, синхронизация и трансляция шейдеров.
-6. Сравнивать результат с эталонным runtime на одинаковых сборках и сценах.
-7. Переключать пользователей на ARMY Native только после подтверждённой стабильности.
+2. Подтвердить точный формат и архитектуру целевой сборки игры, не включая игровые бинарники в репозиторий.
+3. Развивать собственные guest loader, CPU/ABI и Xbox service layer; неизвестные системные импорты не подменять фиктивным успехом.
+4. Развивать оригинальный GPU pipeline: ресурсы, состояния, очереди, shader translation и presentation.
+5. Подключить input, audio, storage и синхронизацию через тестируемые интерфейсы.
+6. Запускать игру только после сквозных loader/CPU/services/GPU интеграционных тестов. До этого ARMY Native остаётся закрытым для запуска.
 
 ### Правила достоверности
 
@@ -105,20 +104,19 @@ The managed D3D12 guest-command executor now consumes a validated translation pl
 
 ### Current backend boundary
 
-- The host resolves the selected game folder and installs/verifies runtime packages.
-- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
-- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
-- The compatibility backend is not mistaken for the ARMY Native graphics engine.
+- The host inspects the selected game folder and produces a preflight report; third-party compatibility-runtime installation has been removed.
+- Core selects a registered backend. The current build registers ARMY Native only.
+- ARMY Native deliberately refuses game launch until its loader, CPU, platform services and renderer are complete.
+- The host owns the ARMY window, settings, diagnostics and ARMY process lifecycle; no third-party runtime is downloaded, launched or concealed.
 
 ### Stages
 
 1. Define module boundaries and testable contracts.
-2. Audit the current upstream runtime source and dependencies.
-3. Connect the current runtime through a backend adapter while preserving attribution.
-4. Port independent subsystems only after testing and license review.
-5. Develop original graphics and compatibility modules independently. The first native module now probes DXGI adapters and D3D12 device creation; the next work is guest resource-state tracking, guest command translation, swapchain/presentation, texture format conversion and shader translation.
-6. Compare results against the reference runtime using identical builds and scenes.
-7. Switch users to ARMY Native only after stability is demonstrated.
+2. Confirm the exact target game build format and architecture without committing game binaries.
+3. Develop the original guest loader, CPU/ABI and Xbox service layer; never fake success for unknown system imports.
+4. Develop the original GPU pipeline: resources, states, queues, shader translation and presentation.
+5. Integrate input, audio, storage and synchronization behind testable interfaces.
+6. Enable game launch only after end-to-end loader/CPU/services/GPU integration tests pass. Until then, ARMY Native remains non-launchable.
 
 ### Accuracy rules
 
