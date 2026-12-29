@@ -39,8 +39,6 @@ public partial class MainWindow : Window
         _changingTheme = false;
         ApplyTheme(_settings.Theme);
         SidebarRuntimeText.Text = "ARMY Native · собственный движок в разработке";
-        InstallRuntimeButton.Visibility = Visibility.Collapsed;
-        PrepareShadersButton.Visibility = Visibility.Collapsed;
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
             GameStatusText.Text = "Папка игры сохранена. ARMY Native проверит её формат; запуск появится после реализации движка.";
         WriteLog("ARMY started.");
@@ -593,14 +591,6 @@ public partial class MainWindow : Window
         WindowState = WindowState.Normal;
         Show();
         Activate();
-    }
-
-    private void PrepareShaders_Click(object sender, RoutedEventArgs e)
-    {
-        ShaderStatusText.Text = "Подготовка шейдеров станет доступна после реализации нативного GPU-конвейера ARMY.";
-        MessageBox.Show(
-            "Сторонняя подготовка шейдеров отключена. Сейчас ARMY развивает собственный D3D12/GPU-конвейер; игровой шейдерный формат и компиляция ещё не реализованы.",
-            "ARMY Native", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
