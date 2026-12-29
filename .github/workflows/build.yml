@@ -107,8 +107,17 @@ jobs:
           $stage = 'distribution/stage'
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Expand-Archive -LiteralPath $sourceZip -DestinationPath $stage -Force
+          # The pinned upstream packager still emits the launcher under its original filename.
+          # Normalize it here, after extraction, so packaging is independent of upstream script text.
+          $legacyLauncher = Join-Path $stage 'vodka-continued-launcher.exe'
           $launcher = Join-Path $stage 'ARMY.exe'
-          if (-not (Test-Path $launcher)) { throw 'Built ARMY.exe launcher is missing from package.' }
+          if ((-not (Test-Path $launcher)) -and (Test-Path $legacyLauncher)) {
+            Move-Item -LiteralPath $legacyLauncher -Destination $launcher
+          }
+          if (-not (Test-Path $launcher)) {
+            Get-ChildItem -LiteralPath $stage -File | Select-Object -ExpandProperty Name | Write-Host
+            throw 'Launcher executable is missing from the extracted runtime package.'
+          }
           @'
           # ARMY — инструкция по запуску
 
