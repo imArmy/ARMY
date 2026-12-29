@@ -164,7 +164,7 @@ public sealed class GuestImportResolver
         }
     }
 
-    private static string NormalizeModuleName(string name)
+    internal static string NormalizeModuleName(string name)
     {
         var normalized = name.Trim();
         // PE imports may target .dll modules or Xbox kernel images such as
