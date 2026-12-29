@@ -6,6 +6,8 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Архитектура
 
+- **Implemented first Core slice:** game-installation inspection restricted to known executable names, launch-plan generation, backend preflight, and a registry that marks ARMY Native as planned rather than launchable.
+
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
 - **Compatibility Backends** — отдельные реализации совместимости. На первом этапе используется адаптер к Vodka Continued.
@@ -39,6 +41,8 @@ ARMY Engine развивается отдельно от интерфейса л
 ARMY Engine is developed separately from the launcher UI. The goal is to evolve ARMY from a launcher into a modular compatibility platform without destabilizing the current working build.
 
 ### Architecture
+
+- **Implemented first Core slice:** game-installation inspection restricted to known executable names, launch-plan generation, backend preflight, and a registry that marks ARMY Native as planned rather than launchable.
 
 - **ARMY Host** — UI, settings, profiles, diagnostics, process and session management.
 - **ARMY Core** — runtime backend contracts, preflight checks, component management and a shared capability model.
