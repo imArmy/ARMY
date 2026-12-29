@@ -56,7 +56,8 @@
 
 - Создана модель AMD64 integer register context (RIP/RSP/RFLAGS и general-purpose registers).
 - Добавлена подготовка начального guest thread stack по Windows x64 ABI: RCX/RDX/R8/R9, 32-byte shadow space, дополнительные integer arguments на стеке и проверка executable entry point.
-- Контекст потока пока только описывает стартовое состояние. Интерпретатор/динамический translator, SIMD/FPU state, исключения, переключение потоков и фактическое исполнение инструкций ещё не реализованы.
+- Добавлен минимальный fail-closed AMD64 interpreter foundation: NOP, REX.W `MOV reg, imm64` и `RET`, с проверкой execute/read прав гостевой памяти и отдельным результатом для return sentinel. Любая неподдерживаемая инструкция возвращает ошибку без изменения CPU context.
+- Это только тестируемое начало исполнения: полноценная x64 ISA, ModRM/SIB адресация, arithmetic/flags, SIMD/FPU, исключения, системные вызовы, переключение потоков и реальный игровой код пока не поддерживаются.
 - Разобрать стандартные AMD64 PE32+ import descriptors, lookup thunks, импорты по имени/ordinal и RVA IAT с проверкой границ файла.
 - Разрешать импорты только через явный реестр ARMY-owned guest modules; неизвестные host DLL не загружать автоматически.
 - Заполнять IAT только после успешного разрешения всего набора импортов; временно открывать запись в нужных data-регионах и восстанавливать исходные права.
