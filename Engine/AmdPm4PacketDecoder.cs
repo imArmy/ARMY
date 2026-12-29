@@ -8,13 +8,29 @@ public enum Pm4PacketType : uint
     Type3 = 3
 }
 
+public enum Pm4OpcodeClass
+{
+    Other,
+    NoOp,
+    Dispatch,
+    Draw,
+    RegisterWrite,
+    IndirectBuffer,
+    Synchronization
+}
+
+public sealed record Pm4OpcodeInfo(uint Opcode, string Name, Pm4OpcodeClass Class);
+
 public sealed record Pm4Packet(
     Pm4PacketType Type,
     uint Header,
     uint Opcode,
     uint RegisterOffset,
     IReadOnlyList<uint> Payload,
-    int DwordOffset);
+    int DwordOffset)
+{
+    public Pm4OpcodeInfo? KnownOpcode { get; init; }
+}
 
 public sealed record Pm4DecodeResult(
     bool IsValid,
@@ -35,6 +51,26 @@ public sealed class AmdPm4PacketDecoder
     private const uint Type2 = 0x8000_0000;
     private const uint Type3 = 0xC000_0000;
 
+    private static readonly IReadOnlyDictionary<uint, Pm4OpcodeInfo> OpcodeCatalog =
+        new Dictionary<uint, Pm4OpcodeInfo>
+        {
+            [0x10] = new(0x10, "NOP", Pm4OpcodeClass.NoOp),
+            [0x15] = new(0x15, "DISPATCH_DIRECT", Pm4OpcodeClass.Dispatch),
+            [0x16] = new(0x16, "DISPATCH_INDIRECT", Pm4OpcodeClass.Dispatch),
+            [0x24] = new(0x24, "DRAW_INDIRECT", Pm4OpcodeClass.Draw),
+            [0x25] = new(0x25, "DRAW_INDEX_INDIRECT", Pm4OpcodeClass.Draw),
+            [0x27] = new(0x27, "DRAW_INDEX_2", Pm4OpcodeClass.Draw),
+            [0x2D] = new(0x2D, "DRAW_INDEX_AUTO", Pm4OpcodeClass.Draw),
+            [0x3C] = new(0x3C, "WAIT_REG_MEM", Pm4OpcodeClass.Synchronization),
+            [0x3F] = new(0x3F, "INDIRECT_BUFFER", Pm4OpcodeClass.IndirectBuffer),
+            [0x42] = new(0x42, "PFP_SYNC_ME", Pm4OpcodeClass.Synchronization),
+            [0x69] = new(0x69, "SET_CONTEXT_REG", Pm4OpcodeClass.RegisterWrite),
+            [0x76] = new(0x76, "SET_SH_REG", Pm4OpcodeClass.RegisterWrite)
+        };
+
+    public static bool TryGetOpcodeInfo(uint opcode, out Pm4OpcodeInfo? info) =>
+        OpcodeCatalog.TryGetValue(opcode, out info);
+
     public Pm4DecodeResult Decode(ReadOnlySpan<uint> words)
     {
         var packets = new List<Pm4Packet>();
@@ -52,6 +88,11 @@ public sealed class AmdPm4PacketDecoder
             var packetType = header & TypeMask;
             if (packetType == Type2)
             {
+                if ((header & 0x3FFF_FFFF) != 0)
+                {
+                    errors.Add($"Type-2 packet at dword {offset} contains non-zero reserved bits.");
+                    break;
+                }
                 packets.Add(new(Pm4PacketType.Type2, header, 0, 0, Array.Empty<uint>(), offset));
                 offset++;
                 continue;
@@ -93,7 +134,11 @@ public sealed class AmdPm4PacketDecoder
             else
             {
                 var opcode = (header >> 8) & 0xFF;
-                packets.Add(new(Pm4PacketType.Type3, header, opcode, 0, payload, offset));
+                OpcodeCatalog.TryGetValue(opcode, out var opcodeInfo);
+                packets.Add(new Pm4Packet(Pm4PacketType.Type3, header, opcode, 0, payload, offset)
+                {
+                    KnownOpcode = opcodeInfo
+                });
             }
 
             offset += payloadCount + 1;
