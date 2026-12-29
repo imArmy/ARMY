@@ -140,6 +140,48 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.Success && result.Exports.Count == 0,
             "An out-of-range export ordinal index must be rejected.");
     }),
+    ("Register mapped PE exports for guest-to-guest imports", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
+        BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
+        BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220);
+        BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224);
+        BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240);
+        BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+
+        var memory = new GuestAddressSpace();
+        var mapped = new GuestPeImageMapper().Map(bytes, memory);
+        Assert(mapped.Success && mapped.Image is not null, "The synthetic guest PE should map.");
+        var image = mapped.Image!;
+        try
+        {
+            var inspected = new GuestPeExportInspector().Inspect(bytes);
+            var resolver = new GuestImportResolver();
+            var registered = new GuestPeExportRegistrar().Register(
+                resolver, "armygame.dll", image, inspected);
+            Assert(registered.Success && registered.RegisteredCount == 1,
+                "The mapped PE export should register as a guest module.");
+            Assert(resolver.TryResolve(
+                    new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out var byName) &&
+                   byName == image.ImageBase + 0x1060,
+                "The named export did not resolve to its mapped guest address.");
+            Assert(resolver.TryResolve(
+                    new GuestImportRequest("armygame.dll", null, 1), out var byOrdinal) &&
+                   byOrdinal == image.ImageBase + 0x1060,
+                "The ordinal-only lookup did not resolve to its mapped guest address.");
+        }
+        finally
+        {
+            Assert(image.Unmap(), "The mapped guest PE should unmap cleanly.");
+        }
+    }),
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
