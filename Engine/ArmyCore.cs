@@ -103,7 +103,7 @@ public sealed class ArmyCore
         string selectedDirectory,
         string consoleProfile,
         string runtimeDirectory,
-        string backendId = "vodka-continued")
+        string backendId = "army-native")
     {
         var installation = _installations.Inspect(selectedDirectory);
         if (!installation.IsValid || installation.ExecutablePath is null)
