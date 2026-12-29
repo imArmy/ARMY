@@ -129,6 +129,33 @@ public sealed class GuestCpuInterpreter
             if (opcode is >= 0x50 and <= 0x5F)
                 return ExecuteStackRegister(memory, context, opcode, 0, 1);
 
+            if (opcode is 0x68 or 0x6A)
+            {
+                var immediate = opcode == 0x6A
+                    ? unchecked((ulong)(long)(sbyte)memory.ReadExecutable(checked(context.Rip + 1), 1)[0])
+                    : unchecked((ulong)(long)BitConverter.ToInt32(memory.ReadExecutable(checked(context.Rip + 1), sizeof(int)), 0));
+                var instructionLength = opcode == 0x6A ? 2 : 5;
+                var nextStack = checked(context.Rsp - sizeof(ulong));
+                memory.WriteUInt64(nextStack, immediate);
+                return Success(context with
+                {
+                    Rsp = nextStack,
+                    Rip = checked(context.Rip + (ulong)instructionLength)
+                }, instructionLength);
+            }
+
+            if (opcode == 0xC9)
+            {
+                var restoredRbp = memory.ReadUInt64(context.Rbp);
+                var updated = context with
+                {
+                    Rsp = checked(context.Rbp + sizeof(ulong)),
+                    Rbp = restoredRbp,
+                    Rip = checked(context.Rip + 1)
+                };
+                return Success(updated, 1);
+            }
+
             if (opcode is >= 0x40 and <= 0x4F)
             {
                 var prefixAndOpcode = memory.ReadExecutable(context.Rip, 2);
@@ -206,6 +233,68 @@ public sealed class GuestCpuInterpreter
                             break;
                     }
                     return Success(updated, 3);
+                }
+
+                if (operation is 0x81 or 0x83)
+                {
+                    var header = memory.ReadExecutable(context.Rip, 3);
+                    var modRm = header[2];
+                    if ((modRm >> 6) != 3)
+                        return Unsupported(context, "AMD64 immediate arithmetic memory operands are not supported yet.");
+
+                    var extension = (modRm >> 3) & 7;
+                    var destination = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+                    var immediateSize = operation == 0x83 ? 1 : sizeof(int);
+                    var immediateBytes = memory.ReadExecutable(checked(context.Rip + 3), immediateSize);
+                    var immediate = operation == 0x83
+                        ? unchecked((ulong)(long)(sbyte)immediateBytes[0])
+                        : unchecked((ulong)(long)BitConverter.ToInt32(immediateBytes, 0));
+                    var left = GetRegister(context, destination);
+                    var updated = context with { Rip = checked(context.Rip + (ulong)(3 + immediateSize)) };
+                    ulong result;
+
+                    switch (extension)
+                    {
+                        case 0:
+                            result = unchecked(left + immediate);
+                            updated = SetRegister(updated, destination, result) with { Rflags = AddFlags(left, immediate, result) };
+                            break;
+                        case 1:
+                            result = left | immediate;
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            break;
+                        case 4:
+                            result = left & immediate;
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            break;
+                        case 5:
+                            result = unchecked(left - immediate);
+                            updated = SetRegister(updated, destination, result) with { Rflags = SubtractFlags(left, immediate, result) };
+                            break;
+                        case 6:
+                            result = left ^ immediate;
+                            updated = SetRegister(updated, destination, result) with { Rflags = LogicFlags(result) };
+                            break;
+                        case 7:
+                            result = unchecked(left - immediate);
+                            updated = updated with { Rflags = SubtractFlags(left, immediate, result) };
+                            break;
+                        default:
+                            return Unsupported(context, $"Unsupported AMD64 immediate arithmetic extension /{extension}.");
+                    }
+                    return Success(updated, 3 + immediateSize);
+                }
+
+                if (operation == 0xC7)
+                {
+                    var instruction = memory.ReadExecutable(context.Rip, 7);
+                    var modRm = instruction[2];
+                    if ((modRm >> 6) != 3 || ((modRm >> 3) & 7) != 0)
+                        return Unsupported(context, "Only register-only MOV r64, sign-extended imm32 is supported.");
+                    var register = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+                    var value = unchecked((ulong)(long)BitConverter.ToInt32(instruction, 3));
+                    var updated = SetRegister(context, register, value) with { Rip = checked(context.Rip + 7) };
+                    return Success(updated, 7);
                 }
 
                 return Unsupported(context, $"Unsupported AMD64 REX.W opcode 0x{operation:X2}.");
