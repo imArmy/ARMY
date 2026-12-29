@@ -98,6 +98,28 @@ var checks = new List<(string Name, Action Run)>
             "A failed bind must preserve original guest memory protection.");
     }),
 
+    ("Reject resolved guest imports that point outside guest memory", () =>
+    {
+        const ulong imageBase = 0x0000000140000000;
+        var memory = new GuestAddressSpace();
+        var iat = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-imports", imageBase + 0x1000);
+        memory.WriteUInt64(iat, 0xABCD);
+        memory.Protect(iat, GuestAddressSpace.PageSize, GuestMemoryAccess.Read);
+
+        var resolver = new GuestImportResolver();
+        resolver.RegisterModule("armygame.dll", new[]
+        {
+            new GuestExport("UnmappedService", 1, 0x00000000DEADBEEF)
+        });
+        var result = new GuestPeImportBinder().Bind(memory, imageBase,
+            [new GuestPeImport("armygame.dll", "UnmappedService", null, 0x1000)], resolver);
+
+        Assert(!result.Success && result.BoundCount == 0 && memory.ReadUInt64(iat) == 0xABCD,
+            "An import resolved to an unmapped guest address must not be written into the IAT.");
+        Assert(!memory.IsAccessible(iat, sizeof(ulong), GuestMemoryAccess.Write),
+            "Rejecting an invalid target must preserve the IAT page protection.");
+    }),
     ("Inspect AMD64 PE exports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
