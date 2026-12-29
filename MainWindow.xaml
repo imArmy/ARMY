@@ -44,7 +44,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-   <Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Background" Value="Transparent"/>
    <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="14,13"/>
    <Setter Property="Margin" Value="0,3"/><Setter Property="FontWeight" Value="Medium"/>
   </Style>
@@ -111,9 +111,9 @@
       </StackPanel>
       <StackPanel>
        <TextBlock Text="WORKSPACE" Style="{StaticResource Eyebrow}" Margin="9,4,0,12"/>
-       <Button Style="{StaticResource NavButton}" Content="⌂    Обзор" Click="Home_Click" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"/>
-       <Button Style="{StaticResource NavButton}" Content="▤    Сохранения" Click="Saves_Click"/>
-       <Button Style="{StaticResource NavButton}" Content="⚙    Система и настройки" Click="Settings_Click"/>
+       <Button x:Name="HomeNavButton" Style="{StaticResource NavButton}" Content="⌂    Обзор" Click="Home_Click"/>
+       <Button x:Name="SavesNavButton" Style="{StaticResource NavButton}" Content="▤    Сохранения" Click="Saves_Click"/>
+       <Button x:Name="SettingsNavButton" Style="{StaticResource NavButton}" Content="⚙    Система и настройки" Click="Settings_Click"/>
        <Border Height="1" Background="{DynamicResource Line}" Margin="5,20,5,18"/>
        <TextBlock Text="QUICK ACCESS" Style="{StaticResource Eyebrow}" Margin="9,0,0,12"/>
        <TextBlock Text="Управляй игровой папкой, сессией и графическими компонентами из единого пространства ARMY." Foreground="{DynamicResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="9,0,9,0" LineHeight="16"/>
