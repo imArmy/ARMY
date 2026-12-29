@@ -53,10 +53,20 @@ public sealed class GuestImportResolver
         lock (_gate)
         {
             var normalized = NormalizeModuleName(moduleName);
-            if (!_modules.TryAdd(normalized, new ModuleExports(byName, byOrdinal)))
+            if (_modules.ContainsKey(normalized))
                 return false;
-            _moduleReferences[normalized] = 0;
-            return true;
+
+            _moduleReferences.Add(normalized, 0);
+            try
+            {
+                _modules.Add(normalized, new ModuleExports(byName, byOrdinal));
+                return true;
+            }
+            catch
+            {
+                _moduleReferences.Remove(normalized);
+                throw;
+            }
         }
     }
 
