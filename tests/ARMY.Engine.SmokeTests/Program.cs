@@ -746,6 +746,34 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.Context.Rsp == initialRsp + sizeof(ulong),
             "Immediate stack arithmetic did not restore the guest stack pointer.");
     }),
+    ("Execute AMD64 stack-relative MOV and LEA memory operands", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, // MOV RAX, imm64
+            0x48, 0x89, 0x44, 0x24, 0x08, // MOV [RSP+8], RAX
+            0x48, 0x8B, 0x4C, 0x24, 0x08, // MOV RCX, [RSP+8]
+            0x48, 0x8D, 0x54, 0x24, 0x10, // LEA RDX, [RSP+16]
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 5,
+            "Stack-relative MOV/LEA should execute and return successfully.");
+        Assert(result.Context.Rcx == 0x1122334455667788UL && result.Context.Rdx == initialRsp + 16,
+            "MOV memory read or LEA effective address calculation returned an incorrect value.");
+        Assert(memory.ReadUInt64(initialRsp + 8) == 0x1122334455667788UL,
+            "MOV memory write did not update the guest stack slot.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
