@@ -101,6 +101,15 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.Success && memory.AllocatedBytes == 0,
             "A failed multi-region map must release its already allocated headers.");
     }),
+    ("Reject PE raw sections overlapping the headers", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x100u).CopyTo(bytes, 0x19C);
+        var result = new GuestPeImageMapper().Map(bytes, memory);
+        Assert(!result.Success && memory.AllocatedBytes == 0,
+            "Raw section data must not overlap the PE headers.");
+    }),
     ("Reject PE sections that point beyond the file", () =>
     {
         var memory = new GuestAddressSpace();
