@@ -88,19 +88,22 @@ public sealed class GuestImportResolver
         out GuestImportRequest? unresolved)
     {
         ArgumentNullException.ThrowIfNull(requests);
-        var resolved = new ulong[requests.Count];
-        for (var index = 0; index < requests.Count; index++)
+        lock (_gate)
         {
-            if (TryResolve(requests[index], out resolved[index]))
-                continue;
-            addresses = [];
-            unresolved = requests[index];
-            return false;
-        }
+            var resolved = new ulong[requests.Count];
+            for (var index = 0; index < requests.Count; index++)
+            {
+                if (TryResolve(requests[index], out resolved[index]))
+                    continue;
+                addresses = [];
+                unresolved = requests[index];
+                return false;
+            }
 
-        addresses = resolved;
-        unresolved = null;
-        return true;
+            addresses = resolved;
+            unresolved = null;
+            return true;
+        }
     }
 
     private static string NormalizeModuleName(string name)
