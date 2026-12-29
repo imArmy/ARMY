@@ -137,10 +137,8 @@ var checks = new List<(string Name, Action Run)>
         var words = new uint[AmdPm4PacketDecoder.MaximumStreamDwords + 1];
         var result = decoder.Decode(words);
         Assert(!result.IsValid && result.Errors.Count == 1, "Oversized packet streams must be rejected.");
-    })
-};
-
-    ,("Translate validated guest resources and copies into D3D12 plans", () =>
+    }),
+    ("Translate validated guest resources and copies into D3D12 plans", () =>
     {
         var translator = new D3D12GuestCommandTranslator();
         var result = translator.Translate(new[]
@@ -180,6 +178,7 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Commands.Count == 0 && result.Errors.Count > 0,
             "Invalid handles must not produce a native command plan.");
     })
+};
 
 var failures = new List<string>();
 foreach (var check in checks)
