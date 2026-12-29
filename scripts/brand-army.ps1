@@ -556,6 +556,8 @@ $nativeReadmeText = Get-Content -LiteralPath $nativeReadmePath -Raw -Encoding UT
 $nativeReadmeText = $nativeReadmeText.Replace('vodka-continued.exe', 'ARMY-CORE.exe')
 $nativeReadmeText = $nativeReadmeText.Replace('vodka-native.exe', 'ARMY-NATIVE-FPS.exe')
 $nativeReadmeText = $nativeReadmeText.Replace('VODKA', 'ARMY')
+$nativeReadmeText = $nativeReadmeText.Replace('Vodka Continued', 'ARMY')
+$nativeReadmeText = $nativeReadmeText.Replace('vodka-continued', 'army-core')
 Set-Content -LiteralPath $nativeReadmePath -Value $nativeReadmeText -Encoding UTF8
 
 Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
