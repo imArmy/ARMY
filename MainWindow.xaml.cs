@@ -716,6 +716,14 @@ public partial class MainWindow : Window
     {
         try
         {
+            // A manual install request is also the user's retry action for optional
+            // graphics components that may have failed because of a temporary network issue.
+            var installedCli = FindRuntimeFile("vodka-continued.exe");
+            if (installedCli is not null)
+            {
+                var optionalAttemptMarker = Path.Combine(Path.GetDirectoryName(installedCli)!, ".army-optional-runtimes-attempted");
+                if (File.Exists(optionalAttemptMarker)) File.Delete(optionalAttemptMarker);
+            }
             var folder = await EnsureRuntimeInstalledAsync();
             GameStatusText.Text = "Компоненты запуска ARMY установлены и готовы.";
             ShaderStatusText.Text = "Можно подготовить шейдеры или запускать игру прямо из ARMY.";
