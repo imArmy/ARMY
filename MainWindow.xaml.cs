@@ -48,9 +48,8 @@ public partial class MainWindow : Window
         ThemeBox.SelectedValue = NormalizeTheme(_settings.Theme);
         _changingTheme = false;
         ApplyTheme(_settings.Theme);
-        SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
-            ? "Компоненты запуска ещё не установлены"
-            : "Компоненты запуска готовы";
+        SidebarRuntimeText.Text = "ARMY Native · собственный движок в разработке";
+        InstallRuntimeButton.Visibility = Visibility.Collapsed;
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
             GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
         WriteLog("ARMY started.");
@@ -749,12 +748,11 @@ public partial class MainWindow : Window
             MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
         try
         {
-            // Xbox/GDK layouts must never be handed to the legacy Windows-PE launcher.
-            // Until ARMY Native implements XVD mounting and the console ABI, stop with
-            // an explicit diagnostic instead of attempting an incompatible Vodka launch.
-            var xboxLayout = new XboxPackageLayoutInspector().Inspect(_settings.GameDirectory);
+            GameStatusText.Text = "Проверяем формат игровой сборки…";
+            var xboxLayout = await Task.Run(() => new XboxPackageLayoutInspector().Inspect(_settings.GameDirectory));
             if (xboxLayout.LooksLikeXboxGdkPackage)
             {
                 var markers = new List<string>();
@@ -762,82 +760,41 @@ public partial class MainWindow : Window
                 if (xboxLayout.HasMicrosoftGameConfig) markers.Add("MicrosoftGame.Config");
                 if (xboxLayout.HasAppxManifest) markers.Add("AppxManifest");
                 var summary = "Обнаружена структура Xbox/GDK: " + string.Join(", ", markers) + ".";
-                GameStatusText.Text = "Обнаружена консольная сборка Xbox/GDK. Нужен собственный загрузчик ARMY Native.";
-                GameSessionStatusText.Text = "Запуск остановлен: формат Xbox/GDK ещё не поддерживается.";
+                GameStatusText.Text = "Xbox/GDK распознан · Native-загрузчик ещё разрабатывается.";
+                GameSessionStatusText.Text = "Запуск не выполняется: XVD/console ABI пока не реализованы.";
                 WriteLog(summary);
-                if (xboxLayout.GameOsXvdHeader is { IsRecognized: true } xvdHeader)
-                {
-                    WriteLog($"XVD header: version={xvdHeader.FormatVersion}, driveSize={xvdHeader.VirtualDriveSize}, type={xvdHeader.XvdType}, contentType={xvdHeader.ContentType}, blockSize={xvdHeader.BlockSize}.");
-                    if (xvdHeader.ContentId is not null) WriteLog("XVD Content ID: " + xvdHeader.ContentId);
-                }
-                else if (xboxLayout.HasGameOsXvd)
-                {
-                    WriteLog("XVD header inspection: " + string.Join(" ", xboxLayout.GameOsXvdHeader?.Errors ?? []));
-                }
                 foreach (var warning in xboxLayout.Warnings) WriteLog("Xbox package: " + warning);
                 MessageBox.Show(
                     summary + Environment.NewLine + Environment.NewLine +
-                    "ARMY распознал формат папки, но пока не умеет монтировать gameos.xvd и запускать консольные модули. " +
-                    "Совместимый запуск не будет подменяться запуском через Vodka.",
-                    "ARMY Native · Xbox/GDK", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "ARMY Native пока не умеет монтировать gameos.xvd, реализовывать Xbox kernel services и выполнять полный игровой код. " +
+                    "Сторонняя среда совместимости автоматически не загружается.",
+                    "ARMY Native", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
             var installation = _armyCore.InspectInstallation(_settings.GameDirectory);
             if (!installation.IsValid || installation.ExecutablePath is null)
                 throw new InvalidDataException(string.Join(Environment.NewLine, installation.Errors));
-            var gameExe = installation.ExecutablePath;
-            if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
-                throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
 
-            GameStatusText.Text = "Проверяем игровые файлы…";
-            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, Path.GetDirectoryName(gameExe)!);
-            var launchPlan = _armyCore.CreateLaunchPlan(
-                _settings.GameDirectory,
-                _consoleProfile,
-                runtimeDirectory);
-            var startInfo = new ProcessStartInfo(launchPlan.RuntimeExecutable)
-            {
-                WorkingDirectory = launchPlan.WorkingDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            foreach (var argument in launchPlan.Arguments)
-                startInfo.ArgumentList.Add(argument);
-            if (_settings.StreamBudgetMb > 0)
-            {
-                startInfo.ArgumentList.Add("--stream-budget");
-                startInfo.ArgumentList.Add(_settings.StreamBudgetMb.ToString());
-            }
-            if (_settings.CardBudgetMb > 0)
-            {
-                startInfo.ArgumentList.Add("--card-budget");
-                startInfo.ArgumentList.Add(_settings.CardBudgetMb.ToString());
-            }
-            using var runtimeProcess = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Среда запуска не создала процесс.");
-            _launchedGameProcessName = Path.GetFileNameWithoutExtension(gameExe);
-            _runtimeProcessId = runtimeProcess.Id;
-            _trackedGameProcessIds.Clear();
-            _trackedGameProcessIds.Add(runtimeProcess.Id);
-            _gameWasDetected = false;
-            ExitGameButton.IsEnabled = true;
-            GameSessionStatusText.Text = "Среда запуска активна · ожидаем игровой процесс…";
-            StartGameWatch();
-            WindowState = WindowState.Minimized;
-            GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
-            ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
-            WriteLog("Game launch planned by ARMY Core through " + launchPlan.Backend.DisplayName +
-                ": " + launchPlan.RuntimeExecutable + " " + string.Join(" ", launchPlan.Arguments));
+            var pe = new GuestExecutableInspector().Inspect(File.ReadAllBytes(installation.ExecutablePath));
+            if (!pe.IsValid || !pe.Is64Bit)
+                throw new InvalidDataException("Найденный EXE не является поддерживаемым AMD64 PE32+ образом.");
+
+            GameStatusText.Text = "ARMY Native: проверка EXE завершена.";
+            GameSessionStatusText.Text = "Нативный запуск пока закрыт: нет полного AMD64 CPU и системных служб.";
+            WriteLog("PE metadata inspected: " + installation.ExecutablePath);
+            MessageBox.Show(
+                "ARMY проверил EXE, но текущий интерпретатор поддерживает только ограниченный набор инструкций. " +
+                "Полноценный Windows/Xbox ABI, системные службы и графический движок игры ещё не готовы. " +
+                "Запуск через Vodka или другую стороннюю среду отключён.",
+                "ARMY Native · разработка", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось запустить игру.";
-            MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Runtime launch failed: " + ex);
+            GameStatusText.Text = "Не удалось проверить игровую сборку.";
+            GameSessionStatusText.Text = "Запуск остановлен до завершения проверки.";
+            MessageBox.Show("Ошибка проверки: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Native launch preflight failed: " + ex);
         }
     }
 
