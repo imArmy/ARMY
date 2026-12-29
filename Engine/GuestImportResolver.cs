@@ -47,6 +47,13 @@ public sealed class GuestImportResolver
             new ModuleExports(byName, byOrdinal));
     }
 
+    public bool UnregisterModule(string moduleName)
+    {
+        if (string.IsNullOrWhiteSpace(moduleName))
+            return false;
+        return _modules.Remove(NormalizeModuleName(moduleName));
+    }
+
     public bool TryResolve(GuestImportRequest request, out ulong address)
     {
         ArgumentNullException.ThrowIfNull(request);
