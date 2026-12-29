@@ -701,7 +701,7 @@ var checks = new List<(string Name, Action Run)>
             0x74, 0x03,                               // JZ +3 (skip XOR)
             0x48, 0x31, 0xC0,                         // XOR RAX, RAX
             0x48, 0x01, 0xD0,                         // ADD RAX, RDX
-            0xE8, 0x05, 0, 0, 0,                     // CALL +5
+            0xE8, 0x07, 0, 0, 0,                     // CALL +7 to callee RET
             0xC3,                                     // RET to thread sentinel
             0x90, 0x90, 0x90, 0x90, 0x90,             // padding
             0x90,                                     // callee: NOP
