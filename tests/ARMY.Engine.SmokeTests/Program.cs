@@ -120,6 +120,51 @@ var checks = new List<(string Name, Action Run)>
         Assert(mapped.Unmap() && memory.AllocatedBytes == 0,
             "Unmapping must release all guest allocations.");
     }),
+    ("Apply AMD64 DIR64 relocations when mapping away from the preferred base", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x130);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 0x134);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 0x304);
+        BitConverter.GetBytes((ushort)0xA010).CopyTo(bytes, 0x308);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x30A);
+        BitConverter.GetBytes(0x0000000140001234UL).CopyTo(bytes, 0x210);
+
+        const ulong relocatedBase = 0x0000000150000000UL;
+        var result = new GuestPeImageMapper().Map(bytes, memory, relocatedBase);
+        Assert(result.Success && result.Image is not null,
+            "A valid AMD64 image with DIR64 relocations should map at an alternate base.");
+        Assert(result.Image!.ImageBase == relocatedBase &&
+               memory.ReadUInt64(relocatedBase + 0x1010) == 0x0000000150001234UL,
+            "The DIR64 pointer should be adjusted by the image-base delta.");
+        Assert(result.Image.Unmap() && memory.AllocatedBytes == 0,
+            "The relocated image should release every guest allocation when unmapped.");
+    }),
+    ("Reject alternate PE load bases when relocations are unavailable", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var result = new GuestPeImageMapper().Map(
+            CreatePe32PlusFixture(), memory, 0x0000000150000000UL);
+        Assert(!result.Success && result.Errors.Count > 0 && memory.AllocatedBytes == 0,
+            "An image without a relocation directory must not be loaded at a different base.");
+    }),
+    ("Reject unsupported AMD64 relocation types", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x130);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 0x134);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 0x304);
+        BitConverter.GetBytes((ushort)0x3010).CopyTo(bytes, 0x308); // HIGHLOW is not valid for this AMD64 mapper.
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x30A);
+
+        var result = new GuestPeImageMapper().Map(bytes, memory, 0x0000000150000000UL);
+        Assert(!result.Success && memory.AllocatedBytes == 0,
+            "Unsupported relocation types must fail before any guest allocation is retained.");
+    }),
     ("Reject PE image-base collisions without disturbing existing memory", () =>
     {
         var memory = new GuestAddressSpace();
