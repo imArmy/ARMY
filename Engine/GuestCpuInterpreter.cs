@@ -81,7 +81,9 @@ public sealed class GuestCpuInterpreter
             if (services is not null &&
                 services.TryDispatch(memory, context, out var serviceContext, out var serviceError))
                 return serviceError is null
-                    ? Success(serviceContext, 0)
+                    ? new GuestCpuStepResult(true,
+                        serviceContext.Rip == GuestThreadContext.ReturnSentinel,
+                        serviceContext, 0, null)
                     : Unsupported(context, serviceError);
 
             var opcode = memory.ReadExecutable(context.Rip, 1)[0];
