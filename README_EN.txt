@@ -15,13 +15,15 @@ INSTALLATION
 4. On the ARMY home page, select the folder containing your legally obtained files for a supported game build.
 5. Select “Install runtime”. An internet connection is required for the initial runtime download.
 6. If needed, prepare shaders and select a save profile.
-7. Select “Play”.
+7. In “Camera & perspective”, choose first-/third-person mode and FOV, then save the advanced settings.
+8. Select “Play”. Press F7 in-game to switch perspective (supported game build 1.0.2.1 required).
 
 REQUIREMENTS AND LIMITATIONS
 - Windows 10/11, 64-bit.
 - Compatible Xbox Series game files obtained lawfully are required.
 - ARMY Native GPU now performs a local Direct3D 12 check: device creation, a test render and pixel readback. This is a graphics foundation and diagnostic, not yet a full replacement for the compatibility runtime.
 - Game launch still uses the separate third-party component Vodka Continued 1.1.3 Stable.
+- ARMY writes camera options to the active profile's own settings.ini. First-person mode and FOV require supported game build 1.0.2.1; F7 switches perspective in-game.
 - ARMY is not an official GTA VI PC port, is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
 - ARMY does not contain game files and does not provide a game license.
 - Compatibility and performance are not guaranteed. Having ARMY.exe does not mean that a particular game build will run.
