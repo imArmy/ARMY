@@ -44,8 +44,8 @@ public static class D3D12GuestCommandExecutor
         D3D12TranslationResult plan,
         IReadOnlyDictionary<uint, byte[]>? initialData)
     {
-        if (plan is null || !plan.IsValid)
-            return new[] { "A valid translated command plan is required." };
+        if (plan is null || !plan.IsValid || plan.Commands is null)
+            return new[] { "A valid translated command plan with a command list is required." };
         if (initialData is null || initialData.Count == 0)
             return Array.Empty<string>();
 
@@ -96,6 +96,9 @@ public static class D3D12GuestCommandExecutor
         var guestCommands = new List<GuestGpuCommand>(plan.Commands.Count);
         foreach (var command in plan.Commands)
         {
+            if (command is null)
+                return new[] { "The translated command plan contains a null command." };
+
             switch (command.Kind)
             {
                 case D3D12PlannedCommandKind.CreateBuffer:
@@ -158,8 +161,8 @@ public static class D3D12GuestCommandExecutor
     {
         if (context == IntPtr.Zero)
             return Failure("A valid native D3D12 context is required.");
-        if (plan is null || !plan.IsValid)
-            return Failure("Only a valid translated command plan can be executed.");
+        if (plan is null || !plan.IsValid || plan.Commands is null)
+            return Failure("Only a valid translated command plan with a command list can be executed.");
         if (plan.Commands.Count > GuestGpuCommandStream.MaximumCommands)
             return Failure("The translated command plan exceeds the command limit.");
 
