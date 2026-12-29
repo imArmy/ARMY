@@ -121,7 +121,7 @@ int main()
         ArmyNative_DestroyContext(context);
         std::cerr << "D3D12 compute shader dispatch/readback failed: " << computeResult
                   << " checksum " << std::hex << actualComputeChecksum
-                  << " expected " << expectedComputeChecksum << "\\n";
+                  << " expected " << expectedComputeChecksum << "\n";
         return 9;
     }
 
@@ -145,9 +145,9 @@ int main()
     {
         std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
                   << std::hex << firstPixel << "\n";
-        return 10;
+        return 11;
     }
 
-    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence, GPU buffer roundtrip and off-screen render/readback tests passed.\n";
+    std::cout << "ARMY Native GPU ABI, GPU buffer roundtrip, compute shader dispatch, queue/fence and render/readback tests passed.\n";
     return 0;
 }
