@@ -1,0 +1,4 @@
+[submodule "vendor/vodka-continued"]
+	path = vendor/vodka-continued
+	url = https://github.com/tomchali/vodka-continued-zh.git
+	branch = main
