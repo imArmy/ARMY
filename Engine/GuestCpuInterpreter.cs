@@ -417,7 +417,7 @@ public sealed class GuestCpuInterpreter
                     updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(immediateLeft, immediate, result, context.Rflags) };
                     break;
                 case 6:
-                    result = left ^ immediate;
+                    result = immediateLeft ^ immediate;
                     updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 7:
