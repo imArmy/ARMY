@@ -1,0 +1,69 @@
+# ARMY Engine
+
+## Русский
+
+ARMY Engine развивается отдельно от интерфейса лаунчера. Цель — постепенно превратить ARMY из оболочки запуска в модульную платформу совместимости, не ломая текущую рабочую сборку.
+
+### Архитектура
+
+- **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
+- **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
+- **Compatibility Backends** — отдельные реализации совместимости. На первом этапе используется адаптер к Vodka Continued.
+- **Graphics Layer** — Direct3D 12, управление ресурсами GPU, графический конвейер и интеграции апскейлеров.
+- **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
+- **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
+
+### Этапы
+
+1. Зафиксировать границы модулей и проверяемые контракты.
+2. Разобрать исходный код и зависимости текущего upstream runtime.
+3. Подключить текущий runtime через backend-адаптер, сохраняя атрибуцию.
+4. Переносить независимые подсистемы только после тестов и проверки лицензий.
+5. Разрабатывать собственные графические и compatibility-модули по отдельности.
+6. Сравнивать результат с эталонным runtime на одинаковых сборках и сценах.
+7. Переключать пользователей на ARMY Native только после подтверждённой стабильности.
+
+### Правила достоверности
+
+- Запланированный модуль не выдаётся за реализованный.
+- Наличие DLL не означает, что игра поддерживает соответствующую функцию.
+- FPS и совместимость подтверждаются только реальными тестами.
+- Основные зависимости отделены от необязательных графических дополнений.
+
+### Лицензии и происхождение
+
+Текущий runtime — отдельный сторонний проект Vodka Continued, распространяемый по GPL-3.0-or-later. ARMY сохраняет указание авторства и лицензии. Любой код, перенесённый из этого проекта, должен сопровождаться соответствующими уведомлениями и выполнением условий GPL. Собственные реализации должны иметь прослеживаемое происхождение и не копировать код без проверки лицензии.
+
+## English
+
+ARMY Engine is developed separately from the launcher UI. The goal is to evolve ARMY from a launcher into a modular compatibility platform without destabilizing the current working build.
+
+### Architecture
+
+- **ARMY Host** — UI, settings, profiles, diagnostics, process and session management.
+- **ARMY Core** — runtime backend contracts, preflight checks, component management and a shared capability model.
+- **Compatibility Backends** — separate compatibility implementations. The first stage uses an adapter for Vodka Continued.
+- **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
+- **Shader Pipeline** — shader preparation, caching and validation.
+- **ARMY Native** — the target in-house implementation. It is not considered ready and must not be presented as a working backend until it passes compatibility tests.
+
+### Stages
+
+1. Define module boundaries and testable contracts.
+2. Audit the current upstream runtime source and dependencies.
+3. Connect the current runtime through a backend adapter while preserving attribution.
+4. Port independent subsystems only after testing and license review.
+5. Develop original graphics and compatibility modules independently.
+6. Compare results against the reference runtime using identical builds and scenes.
+7. Switch users to ARMY Native only after stability is demonstrated.
+
+### Accuracy rules
+
+- Planned modules must not be presented as implemented.
+- A DLL being present does not mean the game supports that feature.
+- FPS and compatibility claims require real tests.
+- Required dependencies are kept separate from optional graphics integrations.
+
+### Licensing and provenance
+
+The current runtime is the separate third-party project Vodka Continued, distributed under GPL-3.0-or-later. ARMY preserves attribution and license notices. Any code ported from that project must retain the required notices and comply with GPL terms. Original implementations must have traceable provenance and must not copy code without a license review.
