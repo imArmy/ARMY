@@ -21,7 +21,7 @@
 
 ARMY is an independent desktop hub that keeps the selected game folder, compatibility runtime, shader preparation and save workspace in one interface.
 
-Choose the folder containing the supported Xbox Series game files. ARMY remembers it, configures the runtime's game-folder setting automatically and opens the runtime launcher. There is no need to browse for a game executable in ARMY.
+Choose the folder containing the supported Xbox Series game files. ARMY searches for a known game entry point automatically, remembers the selected folder and configures the compatibility runtime. There is no manual EXE picker.
 
 ## Features
 
@@ -48,11 +48,11 @@ The runtime is a compatibility layer for supported Xbox Series game files; it is
 ## First launch
 
 1. Download and run the latest successful **ARMY-Windows-x64** artifact from [GitHub Actions](https://github.com/imArmy/ARMY/actions/workflows/build.yml).
-2. In ARMY, select the folder containing the supported game files (including `game_scarlett_master.exe`).
+2. In ARMY, select the folder containing the unpacked supported game files. ARMY checks common entry-point names (`game_scarlett_master.exe`, `GTA6.exe`, `GTA6Game.exe`, `GTA6-Win64-Shipping.exe`, `PlayGTAVI.exe` and `game.exe`) automatically; the runtime may still require a specific supported game build.
 3. Press **Install game environment** or **Play**. ARMY downloads the stable runtime from its official upstream release, checks the SHA-256 digest published with that release and installs it under `%LOCALAPPDATA%\ARMY\Runtime`.
 4. ARMY runs the runtime's included, checksum-verifying component installer for Direct3D 12, replacement shaders, DLSS, Streamline, FSR and SDL3.
 5. Press **Prepare shaders** to pre-translate shaders and warm the supported pipeline cache. Full preparation can take a while.
-6. Press **Play**. ARMY locates `game_scarlett_master.exe` automatically and launches it through the runtime CLI; no EXE picker or second launcher window is required.
+6. Press **Play**. ARMY locates a known game entry point automatically and launches it through the runtime CLI; no EXE picker is required. Detecting a different filename does not guarantee that the selected build is compatible with the runtime.
 
 The runtime may still compile shaders the first time a particular effect or scene is needed. This is expected: offline preparation cannot guarantee that every possible in-game shader or pipeline has already been encountered.
 
@@ -66,7 +66,7 @@ ARMY stores its own configuration, runtime download, logs, and save workspace un
 
 `%LOCALAPPDATA%\ARMY\`
 
-The runtime is installed in an ARMY-managed folder and uses a portable configuration there. This keeps its game path, settings, shader cache and saves separate from another existing runtime installation.
+The compatibility runtime is installed automatically in an ARMY-managed folder and uses a portable configuration there. Its setup and launch are managed from ARMY; the third-party component and its license remain disclosed in the legal notices. This keeps its game path, settings and shader cache separate from another existing runtime installation.
 
 ## Download
 
