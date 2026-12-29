@@ -512,30 +512,9 @@ public partial class MainWindow : Window
 
     private void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
     {
-        var dataDirectory = Path.Combine(runtimeDirectory, "data");
-        var cacheDirectory = Path.Combine(runtimeDirectory, "cache");
-        Directory.CreateDirectory(dataDirectory);
-        Directory.CreateDirectory(cacheDirectory);
-
-        startInfo.Environment["LARP_DATA_DIR"] = dataDirectory;
-        startInfo.Environment["LARP_CACHE_DIR"] = cacheDirectory;
-        startInfo.Environment["LARP_SHADER_REPLACE"] = GetShaderReplacementDirectory(runtimeDirectory)
-            ?? Path.Combine(runtimeDirectory, "shaders", "replace");
-        startInfo.Environment["LARP_DLSS_PATH"] = Path.Combine(runtimeDirectory, "dlss");
-        startInfo.Environment["LARP_STREAMLINE_DIR"] = Path.Combine(runtimeDirectory, "streamline");
-        startInfo.Environment["LARP_FSR_PATH"] = Path.Combine(runtimeDirectory, "fsr");
-
-        var primaryScreen = Forms.Screen.PrimaryScreen;
-        if (!string.IsNullOrWhiteSpace(_settings.Resolution) && _settings.Resolution != "auto")
-            startInfo.Environment["LARP_RESOLUTION"] = _settings.Resolution;
-        else if (primaryScreen is not null)
-        {
-            var screenBounds = primaryScreen.Bounds;
-            if (screenBounds.Width > 0 && screenBounds.Height > 0)
-                startInfo.Environment["LARP_RESOLUTION"] = $"{screenBounds.Width}x{screenBounds.Height}";
-        }
-
-        startInfo.Environment["LARP_FRAME_RATE"] = string.IsNullOrWhiteSpace(_settings.FrameRate) ? "60" : _settings.FrameRate;
+        // Only pass switches documented by the installed runtime.
+        // Graphics libraries are discovered from their standard runtime folders;
+        // unsupported path, resolution and frame-rate environment variables are omitted.
         if (!_settings.AliasShare) startInfo.Environment["LARP_ALIAS_SHARE"] = "0";
         if (!_settings.TrimEmptyPages) startInfo.Environment["LARP_TRIM_EMPTY_PAGES"] = "0";
         if (_settings.LogHitchDetail) startInfo.Environment["LARP_LOG_HITCH_DETAIL"] = "1";
@@ -797,11 +776,6 @@ public partial class MainWindow : Window
         if (ConsoleProfileBox is null) return;
         ConsoleProfileBox.SelectedIndex = _settings.ConsoleProfile switch { "series-s" => 1, "series-x" => 2, _ => 0 };
         ShaderModeBox.SelectedIndex = _settings.ShaderPrepareMode switch { "fast" => 1, "balanced" => 2, "full" => 3, _ => 0 };
-        ResolutionBox.SelectedIndex = _settings.Resolution switch
-        {
-            "1280x720" => 1, "1600x900" => 2, "1920x1080" => 3, "2560x1440" => 4, "3840x2160" => 5, _ => 0
-        };
-        FrameRateBox.SelectedIndex = _settings.FrameRate switch { "30" => 0, "60" => 1, "90" => 2, "120" => 3, "144" => 4, _ => 1 };
         StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
         CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
@@ -818,14 +792,6 @@ public partial class MainWindow : Window
         {
             _settings.ConsoleProfile = ConsoleProfileBox.SelectedIndex switch { 1 => "series-s", 2 => "series-x", _ => "auto" };
             _settings.ShaderPrepareMode = ShaderModeBox.SelectedIndex switch { 1 => "fast", 2 => "balanced", 3 => "full", _ => "auto" };
-            _settings.Resolution = ResolutionBox.SelectedIndex switch
-            {
-                1 => "1280x720", 2 => "1600x900", 3 => "1920x1080", 4 => "2560x1440", 5 => "3840x2160", _ => "auto"
-            };
-            _settings.FrameRate = FrameRateBox.SelectedIndex switch
-            {
-                0 => "30", 2 => "90", 3 => "120", 4 => "144", _ => "60"
-            };
             _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
             _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
             _settings.ComputeRun = ParseBoundedInt(ComputeRunBox.Text, 0, 256, "интервал Compute");
@@ -927,8 +893,6 @@ public partial class MainWindow : Window
         public string? RuntimeDirectory { get; set; }
         public string ConsoleProfile { get; set; } = "auto";
         public string ShaderPrepareMode { get; set; } = "auto";
-        public string Resolution { get; set; } = "auto";
-        public string FrameRate { get; set; } = "60";
         public int StreamBudgetMb { get; set; }
         public int CardBudgetMb { get; set; }
         public int ComputeRun { get; set; }
