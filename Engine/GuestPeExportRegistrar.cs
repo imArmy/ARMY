@@ -40,10 +40,11 @@ public sealed class GuestPeExportRegistrar
 
             var target = checked(image.ImageBase + export.FunctionRva);
             var mapped = image.Sections.Any(section =>
+                (section.Access & GuestMemoryAccess.Execute) != 0 &&
                 target >= section.BaseAddress &&
                 target < checked(section.BaseAddress + section.Size));
             if (!mapped)
-                return Failure($"Export ordinal {export.Ordinal} points outside the mapped guest image.");
+                return Failure($"Export ordinal {export.Ordinal} does not point into an executable mapped guest section.");
 
             exports.Add(new GuestExport(
                 string.IsNullOrEmpty(export.Name) ? null : export.Name,
