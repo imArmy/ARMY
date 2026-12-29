@@ -1,5 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -16,17 +20,22 @@ public partial class MainWindow : Window
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
+    private const string RuntimeVersion = "1.1.3";
+    private const string RuntimeZipUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/vodka-continued-win64.zip";
+    private const string RuntimeChecksumsUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/SHA256SUMS.txt";
+    private string RuntimeRoot => Path.Combine(_dataDirectory, "Runtime", "VodkaContinued-" + RuntimeVersion);
+    private static readonly HttpClient RuntimeHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
 
     public MainWindow() { InitializeComponent(); LoadSettings(); }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         RefreshPaths();
+        SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
+            ? "Игровая среда ещё не установлена"
+            : "Игровая среда " + RuntimeVersion + " готова";
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
-        {
-            var found = FindGameExecutable(_settings.GameDirectory);
-            GameStatusText.Text = found is null ? "Папка сохранена. Ожидается подключение поддерживаемой среды запуска." : "Обнаружена среда: " + Path.GetFileName(found);
-        }
+            GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
         WriteLog("ARMY started.");
         _ = RefreshSystemRecommendationsAsync();
     }
@@ -278,56 +287,198 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
         _settings.GameDirectory = dialog.SelectedPath;
         SaveSettings();
-        var runtime = FindGameExecutable(_settings.GameDirectory);
-        GameStatusText.Text = runtime is null ? "Папка сохранена. ARMY ожидает подключение совместимой среды запуска; вручную выбирать EXE не нужно." : "Папка сохранена. Обнаружена среда: " + Path.GetFileName(runtime);
+        GameStatusText.Text = "Папка игры сохранена. ARMY сам установит и откроет игровую среду — выбирать EXE не нужно.";
         WriteLog("Game directory selected: " + _settings.GameDirectory);
     }
 
-    // Only recognize known runtime entry points. Never guess at or launch arbitrary game EXEs.
-    private static string? FindGameExecutable(string gameDirectory)
+    private string? FindRuntimeFile(string fileName)
     {
-        if (!Directory.Exists(gameDirectory)) return null;
-        foreach (var name in new[] { "vodka-launcher.exe", "vodka.exe", "larp-launcher.exe" })
-        {
-            var candidate = Path.Combine(gameDirectory, name);
-            if (File.Exists(candidate)) return candidate;
-        }
-        return null;
+        if (!Directory.Exists(RuntimeRoot)) return null;
+        try { return Directory.EnumerateFiles(RuntimeRoot, fileName, SearchOption.AllDirectories).FirstOrDefault(); }
+        catch { return null; }
     }
 
-    private void Play_Click(object sender, RoutedEventArgs e)
+    private async Task<string> EnsureRuntimeInstalledAsync()
+    {
+        var launcher = FindRuntimeFile("vodka-continued-launcher.exe");
+        var cli = FindRuntimeFile("vodka-continued.exe");
+        if (launcher is not null && cli is not null) return Path.GetDirectoryName(launcher)!;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
+        var downloadDirectory = Path.Combine(_dataDirectory, "Downloads");
+        Directory.CreateDirectory(downloadDirectory);
+        var zipPath = Path.Combine(downloadDirectory, "vodka-continued-" + RuntimeVersion + ".zip");
+        var staging = RuntimeRoot + ".staging";
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+
+        ShaderStatusText.Text = "Скачиваем игровую среду с официального источника…";
+        GameStatusText.Text = "Загрузка игровой среды " + RuntimeVersion + "…";
+        InstallRuntimeButton.IsEnabled = false;
+        PlayButton.IsEnabled = false;
+        try
+        {
+            var checksums = await RuntimeHttp.GetStringAsync(RuntimeChecksumsUrl);
+            var expected = FindExpectedSha256(checksums, "vodka-continued-win64.zip");
+            if (string.IsNullOrWhiteSpace(expected))
+                throw new InvalidDataException("В официальном файле SHA256SUMS.txt не найден хеш архива.");
+
+            using (var response = await RuntimeHttp.GetAsync(RuntimeZipUrl, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                if (response.Content.Headers.ContentLength is long length && (length <= 0 || length > 500L * 1024 * 1024))
+                    throw new InvalidDataException("Неожиданный размер архива игровой среды.");
+                await using var input = await response.Content.ReadAsStreamAsync();
+                await using var output = File.Create(zipPath);
+                await input.CopyToAsync(output);
+            }
+
+            ShaderStatusText.Text = "Проверяем SHA-256 загруженного архива…";
+            await using (var stream = File.OpenRead(zipPath))
+            {
+                var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
+                if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(actual), Convert.FromHexString(expected)))
+                    throw new InvalidDataException("Контрольная сумма архива не совпала. Архив не будет распакован.");
+            }
+
+            ShaderStatusText.Text = "Распаковываем игровую среду…";
+            Directory.CreateDirectory(staging);
+            ZipFile.ExtractToDirectory(zipPath, staging, true);
+            var extractedLauncher = Directory.EnumerateFiles(staging, "vodka-continued-launcher.exe", SearchOption.AllDirectories).FirstOrDefault();
+            var extractedCli = Directory.EnumerateFiles(staging, "vodka-continued.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (extractedLauncher is null || extractedCli is null)
+                throw new InvalidDataException("В архиве отсутствуют ожидаемые файлы игровой среды.");
+
+            if (Directory.Exists(RuntimeRoot)) Directory.Delete(RuntimeRoot, true);
+            Directory.Move(staging, RuntimeRoot);
+            File.Delete(zipPath);
+            var installedLauncher = FindRuntimeFile("vodka-continued-launcher.exe");
+            if (installedLauncher is null) throw new FileNotFoundException("Не найден установленный лаунчер среды.");
+            _settings.RuntimeDirectory = Path.GetDirectoryName(installedLauncher);
+            SaveSettings();
+            SidebarRuntimeText.Text = "Игровая среда " + RuntimeVersion + " установлена";
+            WriteLog("Installed verified runtime " + RuntimeVersion + " from official release.");
+            return Path.GetDirectoryName(installedLauncher)!;
+        }
+        catch
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            throw;
+        }
+        finally
+        {
+            InstallRuntimeButton.IsEnabled = true;
+            PlayButton.IsEnabled = true;
+        }
+    }
+
+    private static string FindExpectedSha256(string checksums, string fileName)
+    {
+        foreach (var line in checksums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var match = Regex.Match(line, @"^\\s*([0-9a-fA-F]{64})\\s+\\*?" + Regex.Escape(fileName) + @"\\s*$");
+            if (match.Success) return match.Groups[1].Value.ToLowerInvariant();
+        }
+        return string.Empty;
+    }
+
+    private async void InstallRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = await EnsureRuntimeInstalledAsync();
+            GameStatusText.Text = "Игровая среда " + RuntimeVersion + " установлена и готова.";
+            ShaderStatusText.Text = "Среда установлена. Теперь можно подготовить шейдеры или открыть её лаунчер.";
+            StatusText.Text = "Игровая среда проверена по SHA-256.";
+            WriteLog("Runtime install/check completed: " + folder);
+        }
+        catch (Exception ex)
+        {
+            GameStatusText.Text = "Не удалось установить игровую среду.";
+            ShaderStatusText.Text = ex.Message;
+            MessageBox.Show("Не удалось установить игровую среду. Проверь подключение к интернету и попробуй ещё раз.\n\n" + ex.Message,
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Runtime install failed: " + ex);
+        }
+    }
+
+    private async void Play_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
         {
-            MessageBox.Show("Сначала выбери папку с игровыми файлами.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        var runtime = FindGameExecutable(_settings.GameDirectory);
-        if (runtime is null)
-        {
-            GameStatusText.Text = "Игровая папка сохранена. Среда запуска ещё не подключена.";
-            MessageBox.Show("В выбранной папке не найдена подключённая среда запуска. ARMY не требует выбирать EXE вручную и не будет запускать случайные файлы. Укажи, какой порт нужно подключить.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
         {
-            Process.Start(new ProcessStartInfo(runtime) { WorkingDirectory = Path.GetDirectoryName(runtime)!, UseShellExecute = true });
-            GameStatusText.Text = "Запуск среды передан Windows: " + Path.GetFileName(runtime);
-            WriteLog("Runtime launch requested: " + runtime);
+            GameStatusText.Text = "Проверяем игровую среду…";
+            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
+            var launcher = Path.Combine(runtimeDirectory, "vodka-continued-launcher.exe");
+            if (!File.Exists(launcher)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", launcher);
+            Process.Start(new ProcessStartInfo(launcher) { WorkingDirectory = runtimeDirectory, UseShellExecute = true });
+            GameStatusText.Text = "Игровая среда запущена. Нажми Play в её окне, чтобы начать игру.";
+            ShaderStatusText.Text = "Предварительная подготовка доступна отдельно. Оставшиеся шейдеры среда будет собирать по мере необходимости во время игры.";
+            WriteLog("Runtime launcher started: " + launcher);
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось запустить среду.";
+            GameStatusText.Text = "Не удалось запустить игровую среду.";
             MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
             WriteLog("Runtime launch failed: " + ex);
         }
     }
 
-    private void PrepareShaders_Click(object sender, RoutedEventArgs e)
+    private async void PrepareShaders_Click(object sender, RoutedEventArgs e)
     {
-        ShaderStatusText.Text = "Подготовка не запущена: требуется подключить runtime с поддерживаемым механизмом компиляции шейдеров. ARMY не создаёт фиктивный кэш.";
-        WriteLog("Shader preparation requested without configured runtime.");
-        MessageBox.Show(ShaderStatusText.Text, "ARMY — подготовка шейдеров", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
+        {
+            MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
+            var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
+            if (!File.Exists(cli)) throw new FileNotFoundException("Компонент подготовки шейдеров не найден.", cli);
+
+            ShaderStatusText.Text = "Подготавливаем полный набор шейдеров. Это может занять время…";
+            StatusText.Text = "Идёт предварительная подготовка шейдеров…";
+            var startInfo = new ProcessStartInfo(cli)
+            {
+                WorkingDirectory = runtimeDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add("prepare-shaders");
+            startInfo.ArgumentList.Add(_settings.GameDirectory);
+            startInfo.ArgumentList.Add("--prepare-mode");
+            startInfo.ArgumentList.Add("full");
+
+            using var process = new Process { StartInfo = startInfo };
+            if (!process.Start()) throw new InvalidOperationException("Не удалось запустить подготовку шейдеров.");
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("Подготовка шейдеров завершилась с кодом " + process.ExitCode + ".\n" + stderr + "\n" + stdout);
+
+            ShaderStatusText.Text = "Предварительная подготовка завершена. При первом запуске и во время игры среда дополнительно соберёт шейдеры, которые потребуются динамически.";
+            StatusText.Text = "Шейдеры предварительно подготовлены.";
+            WriteLog("Shader preparation completed successfully. " + stdout);
+            MessageBox.Show("Предварительная подготовка шейдеров завершена. Оставшиеся шейдеры будут собираться по мере необходимости во время игры.",
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ShaderStatusText.Text = "Не удалось подготовить шейдеры: " + ex.Message;
+            StatusText.Text = "Подготовка шейдеров не завершена.";
+            MessageBox.Show("Не удалось подготовить шейдеры.\n\n" + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Shader preparation failed: " + ex);
+        }
     }
 
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
