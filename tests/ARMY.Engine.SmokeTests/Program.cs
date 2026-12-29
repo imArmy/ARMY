@@ -238,6 +238,54 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.Success && result.Exports.Count == 0,
             "A forwarded export without a module.symbol target must be rejected.");
     }),
+    ("Load and unload a guest PE module with export lifetime cleanup", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x108);
+        BitConverter.GetBytes(0x100u).CopyTo(bytes, 0x10C);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
+        BitConverter.GetBytes(2u).CopyTo(bytes, 0x214);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
+        BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
+        BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220);
+        BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224);
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x240);
+        BitConverter.GetBytes(0x1110u).CopyTo(bytes, 0x244);
+        BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
+        BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
+        System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
+
+        var memory = new GuestAddressSpace();
+        var resolver = new GuestImportResolver();
+        var loaded = new GuestPeModuleLoader().Load(bytes, memory, resolver, "armygame.dll");
+        Assert(loaded.Success && loaded.Module is not null && loaded.Module.IsLoaded,
+            "The guest PE module should map and register its exports.");
+        var module = loaded.Module!;
+        try
+        {
+            Assert(resolver.TryResolve(
+                    new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out var address) &&
+                   address == module.Image.ImageBase + 0x1100,
+                "The loaded module did not publish its named guest export.");
+            Assert(resolver.TryResolve(
+                    new GuestImportRequest("armygame.dll", null, 2), out var ordinalAddress) &&
+                   ordinalAddress == module.Image.ImageBase + 0x1110,
+                "The loaded module did not publish its ordinal-only guest export.");
+
+            Assert(module.Unload() && !module.IsLoaded && !module.Image.IsMapped,
+                "Unloading the guest module should release its mapped image.");
+            Assert(!resolver.TryResolve(
+                    new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out _),
+                "Unloading the module must remove all resolver addresses.");
+        }
+        finally
+        {
+            if (module.IsLoaded)
+                module.Unload();
+        }
+        Assert(memory.AllocatedBytes == 0,
+            "Loading and unloading the module must leave no guest allocations behind.");
+    }),
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
