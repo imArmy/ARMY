@@ -627,7 +627,7 @@ pub(super) fn cyrillic_font() -> &'static FontRef<'static> {
 $fontPattern = '(?s)pub\(super\) fn cjk_font\(\).*?&FONT\s*\}'
 $fontMatch = [regex]::Match($overlayText, $fontPattern)
 if (-not $fontMatch.Success) { throw 'Could not locate the overlay CJK font declaration.' }
-$overlayText = $overlayText.Insert($fontMatch.Index + $fontMatch.Length, $nl + $newCjkFont.Trim())
+$overlayText = $overlayText.Insert($fontMatch.Index + $fontMatch.Length, [Environment]::NewLine + $newCjkFont.Trim())
 $nl = [Environment]::NewLine
 $oldPenFields = @'
     cjk: &'static FontRef<'static>,
