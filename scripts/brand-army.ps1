@@ -860,12 +860,7 @@ Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
 # Regenerate the overlay dictionary after adding the ARMY profile descriptions.
 $ruEntries = [System.Collections.Generic.List[string]]::new()
 foreach ($line in Get-Content -LiteralPath $ruPath -Encoding UTF8) {
-    if ($line -match '^\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)",?\s*
-
-Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
-
-Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
-) {
+    if ($line -match '^\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)",?\s*$') {
         $sourceText = [regex]::Unescape($Matches[1])
         $translatedText = [regex]::Unescape($Matches[2])
         if ($sourceText -and $translatedText -and -not $sourceText.Contains([char]9) -and -not $translatedText.Contains([char]9)) {
@@ -876,8 +871,15 @@ Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
 if ($ruEntries.Count -lt 100) { throw "Russian overlay catalog regeneration returned too few entries: $($ruEntries.Count)." }
 $ruEntries | Set-Content -LiteralPath (Join-Path $root 'crates\larp-overlay\assets\ru.tsv') -Encoding UTF8
 
+# Ship the Noto Sans Open Font License with the runtime's third-party notices.
+$thirdPartyPath = Join-Path $root 'native\THIRD-PARTY-LICENSES.txt'
+$thirdParty = Get-Content -LiteralPath $thirdPartyPath -Raw -Encoding UTF8
+if (-not $thirdParty.Contains('Noto Sans')) {
+    $thirdParty += [Environment]::NewLine + [Environment]::NewLine + 'Noto Sans — Google Fonts contributors; SIL Open Font License 1.1.' + [Environment]::NewLine
+    $thirdParty += Get-Content -LiteralPath $armyCyrillicLicense -Raw -Encoding UTF8
+    Set-Content -LiteralPath $thirdPartyPath -Value $thirdParty -Encoding UTF8
+}
+
 Write-Host 'ARMY now embeds Cyrillic overlay glyphs and applies real 4/6/8/12 GB runtime memory budgets.'
-
 Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
-
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
