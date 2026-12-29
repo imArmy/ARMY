@@ -79,7 +79,10 @@ public sealed class GuestCpuInterpreter
                 var displacement = unchecked((sbyte)memory.ReadExecutable(checked(context.Rip + 1), 1)[0]);
                 var take = opcode == 0x74 ? IsZero(context.Rflags) : !IsZero(context.Rflags);
                 var nextRip = checked(context.Rip + 2);
-                return Success(context with { Rip = take ? AddRelative(nextRip, displacement) : nextRip }, 2);
+                var target = take ? AddRelative(nextRip, displacement) : nextRip;
+                if (take && !memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
+                    return Unsupported(context, "Conditional branch target is not a mapped executable guest address.");
+                return Success(context with { Rip = target }, 2);
             }
 
             if (opcode == 0xEB)
@@ -208,16 +211,19 @@ public sealed class GuestCpuInterpreter
                 return Unsupported(context, $"Unsupported AMD64 REX.W opcode 0x{operation:X2}.");
             }
 
-            if (opcode == 0xC3)
+            if (opcode is 0xC2 or 0xC3)
             {
+                var extraStackBytes = opcode == 0xC2
+                    ? BitConverter.ToUInt16(memory.ReadExecutable(checked(context.Rip + 1), sizeof(ushort)), 0)
+                    : 0;
                 var returnAddress = memory.ReadUInt64(context.Rsp);
-                var nextStack = checked(context.Rsp + sizeof(ulong));
+                var nextStack = checked(context.Rsp + sizeof(ulong) + extraStackBytes);
                 if (returnAddress != GuestThreadContext.ReturnSentinel &&
                     !memory.IsAccessible(returnAddress, 1, GuestMemoryAccess.Execute))
                     return Unsupported(context, "RET target is not a mapped executable guest address.");
 
                 var updated = context with { Rip = returnAddress, Rsp = nextStack };
-                return new(true, returnAddress == GuestThreadContext.ReturnSentinel, updated, 1, null);
+                return new(true, returnAddress == GuestThreadContext.ReturnSentinel, updated, opcode == 0xC2 ? 3 : 1, null);
             }
 
             return Unsupported(context, $"Unsupported AMD64 opcode 0x{opcode:X2} at 0x{context.Rip:X}.");
