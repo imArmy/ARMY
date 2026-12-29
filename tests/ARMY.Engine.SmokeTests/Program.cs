@@ -95,8 +95,8 @@ var checks = new List<(string Name, Action Run)>
     ("Inspect AMD64 PE exports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
-        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110); // Export directory RVA.
-        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x108); // Export directory RVA.
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x10C);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x210); // Ordinal base.
         BitConverter.GetBytes(2u).CopyTo(bytes, 0x214); // Number of functions.
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x218); // Number of names.
@@ -123,8 +123,8 @@ var checks = new List<(string Name, Action Run)>
     ("Reject malformed AMD64 PE export ordinal tables", () =>
     {
         var bytes = CreatePe32PlusFixture();
-        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
-        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x108);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x10C);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
@@ -143,8 +143,8 @@ var checks = new List<(string Name, Action Run)>
     ("Register mapped PE exports for guest-to-guest imports", () =>
     {
         var bytes = CreatePe32PlusFixture();
-        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
-        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x108);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x10C);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
         BitConverter.GetBytes(2u).CopyTo(bytes, 0x214);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
@@ -186,8 +186,8 @@ var checks = new List<(string Name, Action Run)>
     ("Reject malformed forwarded PE exports", () =>
     {
         var bytes = CreatePe32PlusFixture();
-        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
-        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x108);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x10C);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
         BitConverter.GetBytes(0u).CopyTo(bytes, 0x218);
