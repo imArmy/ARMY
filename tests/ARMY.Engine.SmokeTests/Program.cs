@@ -774,6 +774,33 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt64(initialRsp + 8) == 0x1122334455667788UL,
             "MOV memory write did not update the guest stack slot.");
     }),
+    ("Execute AMD64 LEAVE epilogue and restore saved frame pointer", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x55,                   // PUSH RBP
+            0x48, 0x89, 0xE5,       // MOV RBP, RSP
+            0x48, 0x83, 0xEC, 0x10,// SUB RSP, 16
+            0xC9,                   // LEAVE
+            0xC3                    // RET
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - 64;
+        const ulong initialRbp = 0x1122334455667788;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp, Rbp = initialRbp }, 8);
+        Assert(result.Success && result.InstructionsExecuted == 5,
+            "The guest frame setup and LEAVE/RET epilogue should return successfully.");
+        Assert(result.Context.Rbp == initialRbp && result.Context.Rsp == initialRsp + sizeof(ulong),
+            "LEAVE did not restore the saved RBP and original guest stack position.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
