@@ -30,6 +30,10 @@ ARMY Engine развивается отдельно от интерфейса л
 
 Native D3D12 API теперь умеет копировать заданный диапазон из UPLOAD/DEFAULT буфера в DEFAULT-буфер, выставлять необходимые переходы состояний, копировать результат в READBACK и проверять FNV-1a checksum. При тайм-ауте GPU-ресурсы удерживаются до завершения fence. Managed smoke test проверяет смещения источника/назначения и байты результата. Это реальная операция D3D12 над host GPU-ресурсами, но пока не выполнение Xbox PM4-пакетов.
 
+### Реальное выполнение нормализованных команд буферов
+
+Managed-исполнитель D3D12 принимает проверенный план преобразования и отправляет поддерживаемую часть команд в native backend: создаёт буферы, загружает тестовые данные через staging-ресурс, выполняет барьеры состояний, копирует заданные диапазоны, читает результат обратно и сверяет checksum, затем освобождает ресурсы. Полный путь проверяется Windows/WARP smoke test. Dispatch и draw исполнитель пока явно отклоняет: ещё нет представления guest-шейдеров, дескрипторов, вершинных данных и render-target bindings. Декодирование Xbox PM4 payload и совместимость с GTA VI не реализованы.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -87,6 +91,10 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 ### Native GPU buffer-region copy
 
 The native D3D12 API can now copy a selected range from an UPLOAD/DEFAULT buffer into a DEFAULT buffer, issue the required resource-state transitions, copy the result into READBACK memory and verify its FNV-1a checksum. GPU resources are retained across a timed-out fence until completion. The managed smoke test checks source/destination offsets and the returned bytes. This is a real host D3D12 operation, not Xbox PM4 packet execution.
+
+### Native execution of normalized buffer commands
+
+The managed D3D12 guest-command executor now consumes a validated translation plan and submits its supported buffer subset to the native D3D12 backend: create buffers, upload deterministic initial data through a staging resource, submit tracked resource barriers, copy bounded regions, read back and verify checksums, then destroy resources. The Windows/WARP smoke test runs this full path. Dispatch and draw remain explicitly rejected by this executor until guest shader, descriptor, vertex and render-target bindings are represented. Xbox PM4 payload decoding and GTA VI compatibility are not implemented.
 
 ### Current backend boundary
 
