@@ -320,7 +320,17 @@ public sealed class GuestPeImageMapper
             return false;
         }
 
-        var mapped = new byte[checked((int)sizeOfImage)];
+        byte[] mapped;
+        try
+        {
+            mapped = new byte[checked((int)sizeOfImage)];
+        }
+        catch (OutOfMemoryException)
+        {
+            error = "Insufficient host memory is available for the bounded relocation staging image.";
+            return false;
+        }
+
         file[..checked((int)sizeOfHeaders)].CopyTo(mapped);
         foreach (var section in sections)
         {
