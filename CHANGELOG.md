@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — ARMY Core backend separation
+- Moved runtime executable selection, working-directory selection and CLI argument construction behind the runtime backend contract.
+- Added runtime preflight checks for both required compatibility executables before a launch plan can be created.
+- Updated the WPF host to execute only the launch specification returned by ARMY Core.
+- Hardened game executable discovery: preserve filesystem roots, skip reparse points, and traverse the selected directory tree once.
+
 ## Unreleased — Runtime integration preview
 - Reworked the main launcher interface with a cleaner dark/violet layout.
 - Replaced 32-bit WMI video-memory reporting with DXGI dedicated-memory detection.
