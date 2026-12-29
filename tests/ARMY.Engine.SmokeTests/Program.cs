@@ -140,7 +140,8 @@ var checks = new List<(string Name, Action Run)>
 
         var result = new GuestPeExportInspector().Inspect(bytes);
         Assert(result.Success && result.OrdinalBase == 1 && result.Exports.Count == 2,
-            "The PE export directory should expose both function ordinals.");
+            "The PE export directory should expose both function ordinals. Success=" + result.Success +
+            ", count=" + result.Exports.Count + ", errors=" + string.Join(" | ", result.Errors));
         Assert(result.Exports[0].Name == "ArmyInitialize" &&
                result.Exports[0].Ordinal == 1 && result.Exports[0].FunctionRva == 0x1080,
             "The named PE export was parsed incorrectly.");
@@ -196,7 +197,8 @@ var checks = new List<(string Name, Action Run)>
             var registered = new GuestPeExportRegistrar().Register(
                 resolver, "armygame.dll", image, inspected);
             Assert(registered.Success && registered.RegisteredCount == 2,
-                "The mapped PE export should register as a guest module.");
+                "The mapped PE export should register as a guest module. Inspection errors=" +
+                string.Join(" | ", inspected.Errors) + "; registration errors=" + string.Join(" | ", registered.Errors));
             Assert(resolver.TryResolve(
                     new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out var byName) &&
                    byName == image.ImageBase + 0x1080,
