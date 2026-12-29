@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !startsWith(github.ref, 'refs/heads/integration/') }}
+    name: Verify ARMY Native GPU prototype
     runs-on: windows-latest
     steps:
       - name: Checkout source
@@ -52,7 +54,7 @@ jobs:
       - name: Upload ARMY portable package
         uses: actions/upload-artifact@v6
         with:
-          name: ARMY-Windows-x64
+          name: ARMY-Native-Prototype-Windows-x64
           path: distribution/
           if-no-files-found: error
           retention-days: 14
