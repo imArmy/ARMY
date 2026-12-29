@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="520" viewBox="0 0 1600 520" role="img" aria-labelledby="title desc">
+<title id="title">ARMY — GTA VI Companion</title>
+<desc id="desc">Black and violet futuristic banner with a stylized purple military helmet.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#08070e"/><stop offset=".55" stop-color="#100a20"/><stop offset="1" stop-color="#05040a"/></linearGradient>
+  <linearGradient id="purple" x2=".8" y2="1"><stop stop-color="#e0c8ff"/><stop offset=".35" stop-color="#a56aff"/><stop offset="1" stop-color="#4b168e"/></linearGradient>
+  <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#e6cfff"/><stop offset=".45" stop-color="#8b45ef"/><stop offset="1" stop-color="#281044"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#8b35ff" stop-opacity=".5"/><stop offset="1" stop-color="#8b35ff" stop-opacity="0"/></radialGradient>
+  <filter id="blur"><feGaussianBlur stdDeviation="30"/></filter>
+  <filter id="shadow"><feGaussianBlur stdDeviation="8"/></filter>
+</defs>
+<rect width="1600" height="520" fill="url(#bg)"/>
+<ellipse cx="1190" cy="285" rx="340" ry="260" fill="url(#glow)" filter="url(#blur)"/>
+<path d="M0 72H250L322 0M0 110H180L260 30M1600 400H1460L1370 490M1600 440H1500L1430 510" fill="none" stroke="#6327ad" stroke-width="2" opacity=".65"/>
+<path d="M0 470H1600" stroke="#6b32b1" stroke-width="2" opacity=".35"/>
+<text x="105" y="245" fill="#f3eaff" font-family="Segoe UI,Arial,sans-serif" font-size="118" font-weight="800" letter-spacing="9">ARMY</text>
+<text x="115" y="305" fill="#bd91ff" font-family="Segoe UI,Arial,sans-serif" font-size="25" letter-spacing="12">GTA VI COMPANION</text>
+<path d="M115 342H650" stroke="#7d3bd0" stroke-width="2" opacity=".8"/>
+<text x="115" y="392" fill="#aaa0bb" font-family="Segoe UI,Arial,sans-serif" font-size="18" letter-spacing="2">SYSTEM DIAGNOSTICS  •  COMPATIBILITY HUB  •  WINDOWS</text>
+<!-- helmet halo -->
+<ellipse cx="1185" cy="250" rx="250" ry="142" fill="none" stroke="#a45bff" stroke-width="5" opacity=".85" transform="rotate(-14 1185 250)"/>
+<ellipse cx="1185" cy="250" rx="260" ry="150" fill="none" stroke="#5b22a4" stroke-width="2" opacity=".65" transform="rotate(-14 1185 250)"/>
+<!-- helmet dome -->
+<path d="M950 265C960 145 1040 85 1175 82C1310 80 1403 151 1418 270L1382 316H978Z" fill="#1a102a" stroke="url(#purple)" stroke-width="8"/>
+<path d="M976 260C1001 160 1070 111 1178 108C1287 105 1362 164 1392 265C1292 243 1084 244 976 260Z" fill="url(#purple)" opacity=".92"/>
+<path d="M980 263C1080 244 1290 243 1392 265" fill="none" stroke="#f0ddff" stroke-width="5" opacity=".8"/>
+<path d="M942 270C1060 240 1300 240 1424 273L1400 321C1282 291 1080 293 966 323Z" fill="#170d25" stroke="url(#rim)" stroke-width="8"/>
+<path d="M965 311C1085 284 1284 283 1400 310" fill="none" stroke="#b57aff" stroke-width="4"/>
+<!-- front insignia -->
+<path d="M1190 151L1207 189L1249 194L1218 221L1226 263L1190 242L1154 263L1162 221L1131 194L1173 189Z" fill="#f1ddff" opacity=".9"/>
+<!-- dark face opening -->
+<path d="M988 325C1090 299 1280 299 1386 323L1342 405C1258 441 1107 440 1030 403Z" fill="#08060e" stroke="#4b2770" stroke-width="5"/>
+<!-- chin straps -->
+<path d="M1025 394L1060 470L1100 475L1073 407M1340 398L1300 474L1260 478L1292 405" fill="none" stroke="#50316e" stroke-width="19" stroke-linecap="round"/>
+<path d="M1050 435L1080 432M1280 434L1310 438" stroke="#c49aff" stroke-width="5"/>
+<circle cx="1061" cy="448" r="8" fill="#d8baff"/><circle cx="1300" cy="448" r="8" fill="#d8baff"/>
+<text x="1490" y="485" fill="#6f5b88" font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="end" letter-spacing="3">INDEPENDENT COMMUNITY PROJECT</text>
+</svg>
