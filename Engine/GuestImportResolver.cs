@@ -21,8 +21,12 @@ public sealed class GuestImportResolver
 
     private readonly Dictionary<string, ModuleExports> _modules =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _gate = new();
 
-    public int RegisteredModuleCount => _modules.Count;
+    public int RegisteredModuleCount
+    {
+        get { lock (_gate) return _modules.Count; }
+    }
 
     public bool RegisterModule(string moduleName, IEnumerable<GuestExport> exports)
     {
@@ -43,30 +47,35 @@ public sealed class GuestImportResolver
                 throw new ArgumentException("Guest export ordinals must be unique.", nameof(exports));
         }
 
-        return _modules.TryAdd(NormalizeModuleName(moduleName),
-            new ModuleExports(byName, byOrdinal));
+        lock (_gate)
+            return _modules.TryAdd(NormalizeModuleName(moduleName),
+                new ModuleExports(byName, byOrdinal));
     }
 
     public bool UnregisterModule(string moduleName)
     {
         if (string.IsNullOrWhiteSpace(moduleName))
             return false;
-        return _modules.Remove(NormalizeModuleName(moduleName));
+        lock (_gate)
+            return _modules.Remove(NormalizeModuleName(moduleName));
     }
 
     public bool TryResolve(GuestImportRequest request, out ulong address)
     {
         ArgumentNullException.ThrowIfNull(request);
         address = 0;
-        if (string.IsNullOrWhiteSpace(request.Module) ||
-            !_modules.TryGetValue(NormalizeModuleName(request.Module), out var exports))
-            return false;
+        lock (_gate)
+        {
+            if (string.IsNullOrWhiteSpace(request.Module) ||
+                !_modules.TryGetValue(NormalizeModuleName(request.Module), out var exports))
+                return false;
 
-        if (request.Name is not null)
-            return exports.ByName.TryGetValue(request.Name, out address);
-        if (request.Ordinal is ushort ordinal)
-            return exports.ByOrdinal.TryGetValue(ordinal, out address);
-        return false;
+            if (request.Name is not null)
+                return exports.ByName.TryGetValue(request.Name, out address);
+            if (request.Ordinal is ushort ordinal)
+                return exports.ByOrdinal.TryGetValue(ordinal, out address);
+            return false;
+        }
     }
 
     /// <summary>
