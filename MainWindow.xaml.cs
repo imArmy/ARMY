@@ -407,10 +407,14 @@ public partial class MainWindow : Window
         }
         else config = new JsonObject();
 
-        var paths = config["paths"] as JsonObject ?? new JsonObject();
-        config["paths"] = paths;
+        var paths = config["paths"] as JsonObject;
+        if (paths is null)
+        {
+            paths = new JsonObject();
+            config["paths"] = paths;
+        }
         var normalized = Path.GetFullPath(gameDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!string.Equals(paths["gameDir"]?.GetValue<string>(), normalized, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(paths["gameDir"]?.ToString(), normalized, StringComparison.OrdinalIgnoreCase))
         {
             paths["gameDir"] = normalized;
             File.WriteAllText(configPath, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
