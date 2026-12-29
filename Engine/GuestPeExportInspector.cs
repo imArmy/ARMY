@@ -142,6 +142,8 @@ public sealed class GuestPeExportInspector
                 if (!forwarded && !IsMappedRva(functionRva, 1, sizeOfHeaders, sections))
                     return Failure("An exported function RVA points outside mapped PE sections.");
 
+                if ((ulong)ordinalBase + index > ushort.MaxValue)
+                    return Failure("The export ordinal range exceeds the supported 16-bit bounds.");
                 var ordinal = checked((ushort)(ordinalBase + index));
                 exports.Add(new GuestPeExport(
                     names.TryGetValue(index, out var name) ? name : string.Empty,
@@ -174,15 +176,26 @@ public sealed class GuestPeExportInspector
         if (end <= 0)
             return false;
         var bytes = data.Slice(offset, end);
-        if (bytes.Any(static b => b > 0x7F))
-            return false;
+        foreach (var item in bytes)
+            if (item > 0x7F)
+                return false;
         value = Encoding.ASCII.GetString(bytes);
         return true;
     }
 
     private static bool IsMappedRva(
-        uint rva, uint size, uint sizeOfHeaders, IReadOnlyList<Section> sections) =>
-        TryMapRva(ReadOnlySpan<byte>.Empty, rva, size, sizeOfHeaders, sections, out _);
+        uint rva, uint size, uint sizeOfHeaders, IReadOnlyList<Section> sections)
+    {
+        if (size == 0) return false;
+        if (rva < sizeOfHeaders)
+            return (ulong)rva + size <= sizeOfHeaders;
+        return sections.Any(section =>
+        {
+            var extent = Math.Max(section.VirtualSize, section.RawSize);
+            return rva >= section.VirtualAddress &&
+                   (ulong)rva + size <= (ulong)section.VirtualAddress + extent;
+        });
+    }
 
     private static bool TryMapRva(
         ReadOnlySpan<byte> data, uint rva, uint size, uint sizeOfHeaders,
