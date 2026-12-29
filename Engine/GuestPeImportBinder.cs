@@ -47,6 +47,14 @@ public sealed class GuestPeImportBinder
         if (!resolver.TryResolveAll(requests, out var targets, out var unresolved))
             return Failure($"No ARMY guest service is registered for {unresolved?.Module}!{unresolved?.Name ?? ("#" + unresolved?.Ordinal)}.");
 
+        foreach (var target in targets)
+        {
+            if (target == 0 ||
+                (!memory.IsAccessible(target, 1, GuestMemoryAccess.Read) &&
+                 !memory.IsAccessible(target, 1, GuestMemoryAccess.Execute)))
+                return Failure($"Resolved guest export address 0x{target:X} is not a mapped guest data or code address.");
+        }
+
         var regions = memory.Regions;
         var writes = new List<(ulong Address, ulong Value, ulong Previous, GuestMemoryRegionInfo Region)>(imports.Count);
         var occupiedSlots = new HashSet<ulong>();
