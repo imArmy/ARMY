@@ -640,7 +640,6 @@ var checks = new List<(string Name, Action Run)>
     }),
     ("Refuse guest PE execution when a platform import is unresolved", () =>
     {
-        const ulong imageBase = 0x0000000140000000;
         var bytes = CreatePe32PlusFixture();
         BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
