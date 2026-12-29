@@ -47,8 +47,8 @@ public partial class MainWindow : Window
         _changingTheme = false;
         ApplyTheme(_settings.Theme);
         SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
-            ? "Компоненты запуска ещё не установлены"
-            : "Компоненты запуска готовы";
+            ? "Компоненты ARMY ещё не установлены"
+            : "ARMY Native FPS готов к запуску";
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
             GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
         WriteLog("ARMY started.");
