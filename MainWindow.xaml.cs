@@ -668,7 +668,7 @@ public partial class MainWindow : Window
 
             SaveSettings();
             StatusText.Text = "Настройки камеры ARMY сохранены.";
-            WriteLog("Native camera preferences saved; legacy runtime settings cleared.");
+            WriteLog("Native camera preferences saved.");
             MessageBox.Show(
                 "Настройки камеры сохранены в ARMY. Они пока не управляют камерой внутри игры.",
                 "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
