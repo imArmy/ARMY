@@ -132,7 +132,7 @@ int main()
     {
         ArmyNative_DestroyBuffer(uploadBuffer);
         ArmyNative_DestroyContext(context);
-        std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\\n";
+        std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
         return 10;
     }
 
@@ -144,7 +144,7 @@ int main()
     ArmyNative_DestroyContext(context);
     if (triangleResult != 0)
     {
-        std::cerr << "D3D12 vertex/pixel shader triangle render failed: " << triangleResult << "\\n";
+        std::cerr << "D3D12 vertex/pixel shader triangle render failed: " << triangleResult << "\n";
         return 11;
     }
 
@@ -161,18 +161,12 @@ int main()
         cornerBlue < 39 || cornerBlue > 42)
     {
         std::cerr << "D3D12 triangle pixels do not match shader/clear colors. center=0x"
-                  << std::hex << triangleCenter << " corner=0x" << triangleCorner << "\\n";
+                  << std::hex << triangleCenter << " corner=0x" << triangleCorner << "\n";
         return 12;
     }
 
     std::cout << "Triangle pixel verification passed: center=0x" << std::hex
-              << triangleCenter << " corner=0x" << triangleCorner << "\\n";
-
-    if (renderResult != 0)
-    {
-        std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
-        return 13;
-    }
+              << triangleCenter << " corner=0x" << triangleCorner << "\n";
 
     const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
     const uint8_t green = static_cast<uint8_t>((firstPixel >> 8) & 0xFFu);
@@ -183,9 +177,9 @@ int main()
     {
         std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
                   << std::hex << firstPixel << "\n";
-        return 11;
+        return 13;
     }
 
-    std::cout << "ARMY Native GPU ABI, GPU buffer roundtrip, compute shader dispatch, queue/fence and render/readback tests passed.\n";
+    std::cout << "ARMY Native GPU ABI, buffer transfer, compute shader, vertex/pixel graphics pipeline, triangle rasterization and readback tests passed.\n";
     return 0;
 }
