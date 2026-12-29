@@ -499,6 +499,43 @@ var checks = new List<(string Name, Action Run)>
         Assert(report.Warnings.Any(w => w.Contains("could not be safely parsed", StringComparison.OrdinalIgnoreCase)),
             "DTD and external entity declarations must be rejected.");
     }),
+    ("Inspect XVD header metadata without decrypting or mounting", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "gameos.xvd");
+        var image = new byte[0x4000];
+        System.Text.Encoding.ASCII.GetBytes("MSFT-XVD").CopyTo(image, 0x200);
+        BitConverter.GetBytes(1u).CopyTo(image, 0x208);
+        BitConverter.GetBytes(3u).CopyTo(image, 0x20C);
+        BitConverter.GetBytes(123456789L).CopyTo(image, 0x210);
+        BitConverter.GetBytes(0x100000UL).CopyTo(image, 0x218);
+        Guid.NewGuid().ToByteArray().CopyTo(image, 0x220);
+        Guid.NewGuid().ToByteArray().CopyTo(image, 0x230);
+        Enumerable.Range(0, 32).Select(i => (byte)i).ToArray().CopyTo(image, 0x240);
+        BitConverter.GetBytes(1u).CopyTo(image, 0x280);
+        BitConverter.GetBytes(2u).CopyTo(image, 0x284);
+        BitConverter.GetBytes(0xAA000u).CopyTo(image, 0x298);
+        File.WriteAllBytes(path, image);
+
+        var report = new XvdHeaderInspector().Inspect(path);
+        Assert(report.IsRecognized, "A valid MSFT-XVD header should be recognized.");
+        Assert(report.FormatVersion == 3 && report.VirtualDriveSize == 0x100000UL,
+            "The XVD version and virtual drive size should be decoded.");
+        Assert(report.XvdType == 1 && report.ContentType == 2 && report.BlockSize == 0xAA000,
+            "The XVD type, content type and block size should be decoded.");
+        Assert(report.ContentId is not null && report.UserId is not null && report.TopHashSha256?.Length == 64,
+            "The content identifiers and top hash should be exposed as metadata.");
+        Assert(report.Errors.Count == 0, "A valid fixture should not report errors.");
+    }),
+    ("Reject files without the XVD magic", () =>
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "not-xvd.bin");
+        File.WriteAllBytes(path, new byte[0x4000]);
+        var report = new XvdHeaderInspector().Inspect(path);
+        Assert(!report.IsRecognized && report.Errors.Count > 0,
+            "A file without MSFT-XVD magic must be rejected.");
+    }),
 };
 
 var failures = new List<string>();
