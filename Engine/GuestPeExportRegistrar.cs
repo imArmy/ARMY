@@ -54,11 +54,6 @@ public sealed class GuestPeExportRegistrar
                 target));
         }
 
-        if (exports.Count == 0)
-            return new(false, 0,
-                ["The PE image contains no directly registerable exports."],
-                limitations);
-
         if (!resolver.RegisterModule(moduleName, exports))
             return new(false, 0,
                 [$"Guest module '{moduleName}' is already registered."],
