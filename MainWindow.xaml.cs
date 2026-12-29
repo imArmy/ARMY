@@ -594,69 +594,9 @@ public partial class MainWindow : Window
 
     private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button button || button.Tag is null) return;
-
-        // These are conservative runtime budgets, not a promise that an
-        // unsupported 4/6 GB GPU can satisfy the runtime's minimum requirements.
-        // Keep 1 GB of the selected VRAM tier uncommitted for the driver/display.
-        string preset;
-        int cardBudgetMb;
-        int streamBudgetMb;
-        int consoleIndex;
-        int shaderIndex;
-        switch (button.Tag.ToString())
-        {
-            case "4":
-                preset = "4 GB · экспериментальный профиль";
-                cardBudgetMb = 3072;
-                streamBudgetMb = 1024;
-                consoleIndex = 1;
-                shaderIndex = 1;
-                MemoryPresetStatusText.Text = "4 GB · экспериментальный лимит: 3072 MB для GPU и 1024 MB для потоковой памяти. Ниже минимального требования runtime 8 GB VRAM — запуск не гарантируется.";
-                break;
-            case "6":
-                preset = "6 GB · экспериментальный профиль";
-                cardBudgetMb = 5120;
-                streamBudgetMb = 1536;
-                consoleIndex = 1;
-                shaderIndex = 1;
-                MemoryPresetStatusText.Text = "6 GB · экспериментальный лимит: 5120 MB для GPU и 1536 MB для потоковой памяти. Ниже минимального требования runtime 8 GB VRAM — возможны ошибки памяти.";
-                break;
-            case "8":
-                preset = "8 GB · сбалансированный профиль";
-                cardBudgetMb = 7168;
-                streamBudgetMb = 2048;
-                consoleIndex = 1;
-                shaderIndex = 2;
-                MemoryPresetStatusText.Text = "8 GB · лимит 7168 MB для GPU и 2048 MB для потоковой памяти; оставлен резерв под драйвер и рабочий стол.";
-                break;
-            case "12":
-                preset = "12+ GB · профиль повышенного качества";
-                cardBudgetMb = 11264;
-                streamBudgetMb = 3072;
-                consoleIndex = 2;
-                shaderIndex = 3;
-                MemoryPresetStatusText.Text = "12+ GB · лимит 11264 MB для GPU и 3072 MB для потоковой памяти. Полная подготовка шейдеров требует достаточного запаса ОЗУ.";
-                break;
-            default:
-                return;
-        }
-
-        ConsoleProfileBox.SelectedIndex = consoleIndex;
-        ShaderModeBox.SelectedIndex = shaderIndex;
-        CardBudgetBox.Text = cardBudgetMb.ToString();
-        StreamBudgetBox.Text = streamBudgetMb.ToString();
-
-        _settings.ConsoleProfile = consoleIndex == 2 ? "series-x" : "series-s";
-        _settings.ShaderPrepareMode = shaderIndex switch { 1 => "fast", 2 => "balanced", _ => "full" };
-        _settings.CardBudgetMb = cardBudgetMb;
-        _settings.StreamBudgetMb = streamBudgetMb;
-        SaveSettings();
-        _consoleProfile = _settings.ConsoleProfile;
-        _shaderPrepareMode = _settings.ShaderPrepareMode;
-
-        StatusText.Text = preset + " применён и сохранён. Лимиты передадутся среде при следующем запуске.";
-        WriteLog($"VRAM preset applied: {button.Tag}; card={cardBudgetMb} MB; stream={streamBudgetMb} MB; console={_consoleProfile}; shaders={_shaderPrepareMode}");
+        StatusText.Text = "Пресеты памяти временно отключены: ARMY Native пока не применяет игровые лимиты.";
+        MemoryPresetStatusText.Text = "Профили будут доступны после подключения нативного загрузчика и проверки совместимости.";
+        WriteLog("Ignored legacy memory preset request; native runtime is not launchable.");
     }
 
     private static string NormalizeTheme(string? theme) =>
@@ -738,39 +678,38 @@ public partial class MainWindow : Window
     {
         try
         {
-            _settings.ConsoleProfile = ConsoleProfileBox.SelectedIndex switch { 1 => "series-s", 2 => "series-x", _ => "auto" };
-            _settings.ShaderPrepareMode = ShaderModeBox.SelectedIndex switch { 1 => "fast", 2 => "balanced", 3 => "full", _ => "auto" };
-            _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
-            _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
-            _settings.ComputeRun = ParseBoundedInt(ComputeRunBox.Text, 0, 256, "интервал Compute");
-            _settings.FirstPersonMode = FirstPersonModeBox.SelectedIndex switch { 1 => "third-person", 2 => "first-person", _ => "default" };
-            _settings.FirstPersonFov = (int)Math.Round(FirstPersonFovSlider.Value);
-            _settings.AliasShare = AliasShareCheck.IsChecked == true;
-            _settings.TrimEmptyPages = TrimPagesCheck.IsChecked == true;
-            _settings.LogHitchDetail = HitchLogCheck.IsChecked == true;
-            _settings.LogThreadCpu = ThreadCpuCheck.IsChecked == true;
-            var customEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in CustomEnvironmentBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            _settings.FirstPersonMode = FirstPersonModeBox.SelectedIndex switch
             {
-                var separator = line.IndexOf('=');
-                if (separator <= 0) throw new InvalidDataException("Переменные среды указываются в формате LARP_NAME=значение.");
-                var key = line[..separator].Trim();
-                var value = line[(separator + 1)..].Trim();
-                if (!Regex.IsMatch(key, @"^LARP_[A-Z0-9_]+$", RegexOptions.IgnoreCase) || value.Length > 512)
-                    throw new InvalidDataException("Разрешены только переменные LARP_* и значения до 512 символов.");
-                customEnvironment[key] = value;
-            }
-            // Camera control belongs to ARMY Native; reject the old third-party runtime override.
-            customEnvironment.Remove("LARP_FIRST_PERSON");
-            _settings.CustomEnvironment = customEnvironment;
+                1 => "third-person",
+                2 => "first-person",
+                _ => "default"
+            };
+            _settings.FirstPersonFov = (int)Math.Round(FirstPersonFovSlider.Value);
+
+            // Clear legacy third-party runtime settings during migration.
+            _settings.ConsoleProfile = "auto";
+            _settings.ShaderPrepareMode = "auto";
+            _settings.StreamBudgetMb = 0;
+            _settings.CardBudgetMb = 0;
+            _settings.ComputeRun = 0;
+            _settings.AliasShare = false;
+            _settings.TrimEmptyPages = false;
+            _settings.LogHitchDetail = false;
+            _settings.LogThreadCpu = false;
+            _settings.CustomEnvironment.Clear();
+
             SaveSettings();
-            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : _consoleProfile;
-            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : _shaderPrepareMode;
-            StatusText.Text = "Расширенные настройки сохранены.";
-            WriteLog("Advanced runtime settings saved.");
-            MessageBox.Show("Настройки сохранены. Они будут применены при следующем запуске или подготовке шейдеров.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+            StatusText.Text = "Настройки камеры ARMY сохранены.";
+            WriteLog("Native camera preferences saved; legacy runtime settings cleared.");
+            MessageBox.Show(
+                "Настройки камеры сохранены в ARMY. Они пока не управляют камерой внутри игры.",
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { MessageBox.Show("Проверь значения настроек: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось сохранить настройки: " + ex.Message,
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private static int ParseBoundedInt(string? value, int min, int max, string label)
