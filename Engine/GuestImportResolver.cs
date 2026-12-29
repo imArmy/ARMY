@@ -6,7 +6,7 @@ namespace ARMY.Engine;
 public sealed record GuestImportRequest(string Module, string? Name, ushort? Ordinal);
 
 /// <summary>A guest export address supplied by an ARMY platform-service module.</summary>
-public sealed record GuestExport(string Name, ushort Ordinal, ulong Address);
+public sealed record GuestExport(string? Name, ushort Ordinal, ulong Address);
 
 /// <summary>
 /// Explicit guest-module export registry. It never loads host DLLs or calls
@@ -36,9 +36,9 @@ public sealed class GuestImportResolver
         {
             if (export.Address == 0)
                 throw new ArgumentException("Guest export addresses must be non-zero.", nameof(exports));
-            if (string.IsNullOrWhiteSpace(export.Name) ||
+            if (!string.IsNullOrWhiteSpace(export.Name) &&
                 !byName.TryAdd(export.Name, export.Address))
-                throw new ArgumentException("Guest export names must be non-empty and unique.", nameof(exports));
+                throw new ArgumentException("Named guest exports must be unique.", nameof(exports));
             if (!byOrdinal.TryAdd(export.Ordinal, export.Address))
                 throw new ArgumentException("Guest export ordinals must be unique.", nameof(exports));
         }
