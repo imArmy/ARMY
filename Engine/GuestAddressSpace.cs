@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text;
+
 namespace ARMY.Engine;
 
 [Flags]
@@ -158,6 +161,64 @@ public sealed class GuestAddressSpace
             var result = new byte[count];
             Buffer.BlockCopy(region.Data, offset, result, 0, count);
             return result;
+        }
+    }
+
+    /// <summary>Reads a little-endian 16-bit guest value after checking guest read permissions.</summary>
+    public ushort ReadUInt16(ulong address) =>
+        BinaryPrimitives.ReadUInt16LittleEndian(Read(address, sizeof(ushort)));
+
+    /// <summary>Reads a little-endian 32-bit guest value after checking guest read permissions.</summary>
+    public uint ReadUInt32(ulong address) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(Read(address, sizeof(uint)));
+
+    /// <summary>Reads a little-endian 64-bit guest value after checking guest read permissions.</summary>
+    public ulong ReadUInt64(ulong address) =>
+        BinaryPrimitives.ReadUInt64LittleEndian(Read(address, sizeof(ulong)));
+
+    /// <summary>Writes a little-endian 16-bit guest value after checking guest write permissions.</summary>
+    public void WriteUInt16(ulong address, ushort value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(ushort)];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, value);
+        Write(address, bytes);
+    }
+
+    /// <summary>Writes a little-endian 32-bit guest value after checking guest write permissions.</summary>
+    public void WriteUInt32(ulong address, uint value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        Write(address, bytes);
+    }
+
+    /// <summary>Writes a little-endian 64-bit guest value after checking guest write permissions.</summary>
+    public void WriteUInt64(ulong address, ulong value)
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(ulong)];
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes, value);
+        Write(address, bytes);
+    }
+
+    /// <summary>
+    /// Reads a bounded null-terminated UTF-8 string from guest memory.
+    /// Throws if the terminator is absent or the bytes are invalid UTF-8.
+    /// </summary>
+    public string ReadNullTerminatedUtf8(ulong address, int maximumBytes)
+    {
+        if (maximumBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maximumBytes));
+        var bytes = Read(address, maximumBytes);
+        var terminator = Array.IndexOf(bytes, (byte)0);
+        if (terminator < 0)
+            throw new InvalidDataException("The guest UTF-8 string is not null-terminated within the configured limit.");
+
+        try
+        {
+            return new UTF8Encoding(false, true).GetString(bytes, 0, terminator);
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("The guest string contains invalid UTF-8 data.", ex);
         }
     }
 
