@@ -638,6 +638,44 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     }),
+    ("Execute a bounded AMD64 guest instruction sequence", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        var instructions = new byte[11];
+        instructions[0] = 0x48; instructions[1] = 0xB8; // MOV RAX, imm64
+        BitConverter.GetBytes(0x123456789ABCDEF0UL).CopyTo(instructions, 2);
+        instructions[10] = 0xC3; // RET
+        memory.Write(code, instructions);
+        memory.WriteUInt64(stack, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        var cpu = new GuestCpuContext { Rip = code, Rsp = stack };
+        var interpreter = new GuestCpuInterpreter();
+        var move = interpreter.Step(memory, cpu);
+        Assert(move.Success && move.BytesExecuted == 10 && move.Context.Rax == 0x123456789ABCDEF0UL &&
+               move.Context.Rip == code + 10,
+            "MOV RAX, imm64 should update the guest register and instruction pointer.");
+        var ret = interpreter.Step(memory, move.Context);
+        Assert(ret.Success && ret.Returned && ret.Context.Rip == GuestThreadContext.ReturnSentinel &&
+               ret.Context.Rsp == stack + sizeof(ulong),
+            "RET should consume the guest return address and recognize the thread sentinel.");
+    }),
+    ("Reject unsupported AMD64 instructions without changing guest state", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        memory.Write(code, new byte[] { 0x0F, 0x0B }); // UD2 is intentionally unsupported.
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        var cpu = new GuestCpuContext { Rip = code, Rax = 0x55 };
+        var result = new GuestCpuInterpreter().Step(memory, cpu);
+        Assert(!result.Success && result.BytesExecuted == 0 && result.Context == cpu &&
+               result.Error?.Contains("Unsupported", StringComparison.Ordinal) == true,
+            "Unsupported instructions must fail closed without mutating CPU state.");
+    }),
     ("Create a Windows x64 guest thread context and stack", () =>
     {
         var memory = new GuestAddressSpace();
