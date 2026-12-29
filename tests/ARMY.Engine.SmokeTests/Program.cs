@@ -142,7 +142,7 @@ var checks = new List<(string Name, Action Run)>
     ("Classify known PM4 opcodes without guessing unknown packets", () =>
     {
         var decoder = new AmdPm4PacketDecoder();
-        var result = decoder.Decode(new uint[] { 0xC0011500, 0x00000001 });
+        var result = decoder.Decode(new uint[] { 0xC0001500, 0x00000001 });
         Assert(result.IsValid && result.Packets.Count == 1, "The dispatch packet should decode.");
         Assert(result.Packets[0].KnownOpcode?.Name == "DISPATCH_DIRECT" &&
                result.Packets[0].KnownOpcode?.Class == Pm4OpcodeClass.Dispatch,
