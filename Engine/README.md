@@ -25,7 +25,7 @@ ARMY Engine развивается отдельно от интерфейса л
 
 - **Integrated pipeline:** `GuestPeExecutionPipeline` connects PE mapping, import inspection/binding, Windows x64 thread setup and bounded CPU execution, then releases the mapped image and guest stack while preserving pre-existing guest allocations. The smoke test uses a synthetic PE fixture only.
 
-- **Implemented:** a fail-closed interpreter for NOP, REX.W `MOV reg, imm64`, register-only `MOV r64,r64`, `PUSH r64`, `POP r64` and RET, plus a bounded run loop that stops on the guest return sentinel, the first unsupported/faulting instruction, or an instruction budget (maximum 1,000,000).
+- **Implemented:** a fail-closed interpreter for NOP, selected REX.W register/immediate MOV, register-only ADD/SUB/XOR/CMP/TEST, PUSH/POP, short/near JZ/JNZ/JMP, relative CALL, and RET/RET imm16. The bounded run loop stops on the guest return sentinel, first unsupported/faulting instruction, or instruction budget (maximum 1,000,000). Memory operands and the rest of AMD64 remain unsupported.
 - **Not implemented:** a complete x64 ISA, ModRM/SIB memory operands, arithmetic/flags, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
 
 ### AMD PM4 packet framing (experimental parser slice)
