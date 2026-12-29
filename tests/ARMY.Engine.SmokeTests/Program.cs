@@ -156,8 +156,6 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     })
-};
-
     ("Toggle camera perspective with F7 without a third-party runtime", () =>
     {
         var camera = new ArmyCameraController();
@@ -200,6 +198,8 @@ var checks = new List<(string Name, Action Run)>
         catch (ArgumentOutOfRangeException) { threw = true; }
         Assert(threw, "Invalid aspect ratios must be rejected.");
     }),
+};
+
 var failures = new List<string>();
 foreach (var check in checks)
 {
