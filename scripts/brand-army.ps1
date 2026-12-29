@@ -541,6 +541,12 @@ $graphicsText = $graphicsText.Replace("hint: 'Low-memory profile: prioritize fra
 $graphicsText = $graphicsText.Replace("hint: '30 FPS target profile for 8 GB GPUs: DLSS/FSR Performance, reduced texture pressure and crowd load.'", "hint: 'Balanced image quality and memory use for 8 GB graphics cards.'")
 Set-Content -LiteralPath $graphicsPath -Value $graphicsText -Encoding UTF8
 
+
+$platformMetadataPath = Join-Path $root 'launcher\src-tauri\src\platform\mod.rs'
+$platformMetadata = Get-Content -LiteralPath $platformMetadataPath -Raw -Encoding UTF8
+$platformMetadata = $platformMetadata.Replace('vodka-continued-win64.zip', 'ARMY-Windows-x64.zip')
+Set-Content -LiteralPath $platformMetadataPath -Value $platformMetadata -Encoding UTF8
+
 Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
 
 Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
