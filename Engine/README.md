@@ -11,7 +11,8 @@ ARMY Engine развивается отдельно от интерфейса л
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
 - **Compatibility Backends** — интерфейсный слой для будущих реализаций; сторонние backend-адаптеры удалены из текущей сборки.
-- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
+- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.
+- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
 - **ARMY Native** — единственный зарегистрированный backend; статус Planned, запуск закрыт до прохождения тестов совместимости.
 
@@ -81,7 +82,9 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 - **Compatibility Backends** — extension point for future implementations; no third-party adapter is shipped in the current build.
 - **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
 - **Shader Pipeline** — shader preparation, caching and validation.
-- **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.\n- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
+- **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.
+- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.
+- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
 
 ### Guest GPU command stream (first protocol slice)
 
