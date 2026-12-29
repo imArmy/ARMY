@@ -137,10 +137,13 @@ public sealed class GuestPeImageMapper
             return Failure("The preferred image base must be non-zero and page-aligned.");
         if (sectionAlignment < GuestAddressSpace.PageSize ||
             sectionAlignment % GuestAddressSpace.PageSize != 0 ||
-            fileAlignment == 0 || (fileAlignment & (fileAlignment - 1)) != 0)
+            (sectionAlignment & (sectionAlignment - 1)) != 0 ||
+            fileAlignment < 512 || fileAlignment > 65536 ||
+            fileAlignment > sectionAlignment ||
+            (fileAlignment & (fileAlignment - 1)) != 0)
             return Failure("The PE section/file alignment is unsupported.");
         if (sizeOfImage == 0 || sizeOfImage > MaximumImageFileBytes ||
-            sizeOfImage % GuestAddressSpace.PageSize != 0)
+            sizeOfImage % sectionAlignment != 0)
             return Failure("The PE SizeOfImage is invalid or exceeds the mapper limit.");
         if (sizeOfHeaders == 0 || sizeOfHeaders > data.Length ||
             sizeOfHeaders > sizeOfImage || sizeOfHeaders % fileAlignment != 0)
@@ -172,7 +175,8 @@ public sealed class GuestPeImageMapper
                 virtualAddress % GuestAddressSpace.PageSize != 0 ||
                 (ulong)virtualAddress + mappedSize > sizeOfImage)
                 return Failure($"Section '{name}' has an invalid virtual range.");
-            if (rawSize > 0 && (!Fits(data.Length, rawPointer, rawSize) || rawPointer % fileAlignment != 0))
+            if (rawSize > 0 && (!Fits(data.Length, rawPointer, rawSize) ||
+                rawPointer % fileAlignment != 0 || rawSize % fileAlignment != 0))
                 return Failure($"Section '{name}' has an invalid raw file range.");
             if ((characteristics & SectionMemWrite) != 0 && (characteristics & SectionMemExecute) != 0)
                 return Failure($"Section '{name}' requests writable+executable memory, which ARMY rejects (W^X).");
