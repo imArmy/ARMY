@@ -68,6 +68,24 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_CopyBufferRegionAndReadback(
     uint32_t timeoutMs,
     uint64_t* checksum);
 
+// Writes CPU data into an existing DEFAULT buffer through a temporary UPLOAD resource.
+// The destination returns to its tracked resource state after the copy completes.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_WriteDefaultBuffer(
+    ArmyNativeContext* context,
+    ArmyNativeBuffer* destination,
+    const void* data,
+    uint64_t sizeBytes,
+    uint32_t timeoutMs);
+
+// Submits a tracked D3D12 transition for a DEFAULT buffer.
+// States use the D3D12_RESOURCE_STATE_* numeric values.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_TransitionBuffer(
+    ArmyNativeContext* context,
+    ArmyNativeBuffer* buffer,
+    uint32_t beforeState,
+    uint32_t afterState,
+    uint32_t timeoutMs);
+
 // Compiles and dispatches ARMY's built-in deterministic compute shader.
 // The shader writes (elementIndex * 3 + 7) into a UAV buffer; the function
 // copies the result to READBACK memory, verifies every value and returns FNV-1a.
