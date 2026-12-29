@@ -724,7 +724,7 @@ public partial class MainWindow : Window
         {
             "1280x720" => 1, "1600x900" => 2, "1920x1080" => 3, "2560x1440" => 4, "3840x2160" => 5, _ => 0
         };
-        FrameRateBox.SelectedItem = _settings.FrameRate switch { "30" => "30 FPS", "60" => "60 FPS", "90" => "90 FPS", "120" => "120 FPS", "144" => "144 FPS", "0" => "Без ограничения", _ => "60 FPS" };
+        FrameRateBox.SelectedIndex = _settings.FrameRate switch { "30" => 0, "60" => 1, "90" => 2, "120" => 3, "144" => 4, "0" => 5, _ => 1 };
         StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
         CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
