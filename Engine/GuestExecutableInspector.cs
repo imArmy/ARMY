@@ -13,7 +13,13 @@ public sealed record GuestExecutableInspection(
     ulong? ImageBase,
     IReadOnlyList<string> ImportedModules,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors)
+{
+    public uint? RelocationDirectoryRva { get; init; }
+    public uint? RelocationDirectorySize { get; init; }
+    public int RelocationEntryCount { get; init; }
+    public IReadOnlyList<ushort> RelocationTypes { get; init; } = [];
+}
 
 /// <summary>
 /// Read-only executable metadata inspector. It never loads or executes guest code.
@@ -147,13 +153,92 @@ public sealed class GuestExecutableInspector
                 }
             }
 
+            uint? relocationRva = null;
+            uint? relocationSize = null;
+            var relocationEntryCount = 0;
+            var relocationTypes = new List<ushort>();
+            var relocationDirectoryOffset = directoryStart + 5L * 8;
+            if (directoryCount > 5 &&
+                relocationDirectoryOffset + 8 <= optionalOffset + optionalHeaderSize &&
+                TryReadUInt32(stream, relocationDirectoryOffset, out var baseRelocationRva) &&
+                TryReadUInt32(stream, relocationDirectoryOffset + 4, out var baseRelocationSize) &&
+                baseRelocationRva != 0 && baseRelocationSize != 0)
+            {
+                relocationRva = baseRelocationRva;
+                relocationSize = baseRelocationSize;
+                if (!TryRvaRangeToOffset(baseRelocationRva, baseRelocationSize, sections, stream.Length, out var relocationOffset))
+                {
+                    warnings.Add("The base-relocation directory does not map to one valid raw file range.");
+                }
+                else
+                {
+                    long consumed = 0;
+                    while (consumed < baseRelocationSize)
+                    {
+                        if (baseRelocationSize - consumed < 8 ||
+                            !TryReadUInt32(stream, relocationOffset + consumed, out var pageRva) ||
+                            !TryReadUInt32(stream, relocationOffset + consumed + 4, out var blockSize) ||
+                            blockSize < 8 || (blockSize & 1) != 0 ||
+                            blockSize > baseRelocationSize - consumed)
+                        {
+                            warnings.Add("The base-relocation block table is truncated or malformed.");
+                            break;
+                        }
+
+                        var entryCount = (blockSize - 8) / 2;
+                        if (entryCount > 65536 - relocationEntryCount)
+                        {
+                            warnings.Add("The base-relocation entry count exceeds the inspection limit.");
+                            break;
+                        }
+
+                        for (uint entryIndex = 0; entryIndex < entryCount; entryIndex++)
+                        {
+                            var entryOffset = relocationOffset + consumed + 8 + entryIndex * 2L;
+                            if (!TryReadUInt16(stream, entryOffset, out var entry))
+                            {
+                                warnings.Add("A base-relocation entry is truncated.");
+                                consumed = baseRelocationSize;
+                                break;
+                            }
+
+                            var type = (ushort)(entry >> 12);
+                            var targetOffset = (uint)(entry & 0x0FFF);
+                            if (type == 0) continue; // IMAGE_REL_BASED_ABSOLUTE padding.
+
+                            relocationEntryCount++;
+                            if (!relocationTypes.Contains(type)) relocationTypes.Add(type);
+
+                            var targetRva64 = (ulong)pageRva + targetOffset;
+                            var targetWidth = type == 10 ? 8u : type == 3 ? 4u : 1u;
+                            if (targetRva64 > uint.MaxValue ||
+                                !TryRvaRangeToOffset((uint)targetRva64, targetWidth, sections, stream.Length, out _))
+                                warnings.Add("A base-relocation target lies outside a file-backed section.");
+
+                            if (type != 10 && machineValue == 0x8664)
+                                warnings.Add($"AMD64 image contains base-relocation type {type}; DIR64 (type 10) is expected for 64-bit pointers.");
+                        }
+
+                        consumed += blockSize;
+                    }
+                }
+            }
+
             if (machineValue != 0x8664)
                 warnings.Add("This image is not AMD64; the target CPU execution strategy must be confirmed before implementation.");
             if (imports.Count == 0)
                 warnings.Add("No import modules were identified. This can be valid, or the image may use a different import mechanism.");
+            if (relocationRva is null)
+                warnings.Add("No base-relocation directory was identified; the image may require its preferred image base.");
 
-            return new(true, isPe32Plus ? "PE32+" : "PE32", machine, sectionCount,
-                entryPoint, imageBase, imports, warnings, []);
+            return new GuestExecutableInspection(true, isPe32Plus ? "PE32+" : "PE32", machine, sectionCount,
+                entryPoint, imageBase, imports, warnings, [])
+            {
+                RelocationDirectoryRva = relocationRva,
+                RelocationDirectorySize = relocationSize,
+                RelocationEntryCount = relocationEntryCount,
+                RelocationTypes = relocationTypes
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -185,6 +270,30 @@ public sealed class GuestExecutableInspector
         }
 
         offset = 0;
+        return false;
+    }
+
+    private static bool TryRvaRangeToOffset(
+        uint rva, uint size, IReadOnlyList<Section> sections, long fileLength, out long offset)
+    {
+        offset = 0;
+        if (size == 0) return false;
+
+        foreach (var section in sections)
+        {
+            if (rva < section.VirtualAddress) continue;
+            var delta = (ulong)rva - section.VirtualAddress;
+            if (delta > section.RawSize || size > (ulong)section.RawSize - delta)
+                continue;
+
+            var candidate = (ulong)section.RawPointer + delta;
+            if (candidate > (ulong)fileLength || size > (ulong)fileLength - candidate)
+                return false;
+
+            offset = (long)candidate;
+            return true;
+        }
+
         return false;
     }
 
