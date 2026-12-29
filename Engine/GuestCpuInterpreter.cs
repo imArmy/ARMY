@@ -406,7 +406,7 @@ public sealed class GuestCpuInterpreter
                     break;
                 case 1:
                     result = left | immediate;
-                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 4:
                     result = left & immediate;
@@ -481,7 +481,7 @@ public sealed class GuestCpuInterpreter
             case 0x03:
             {
                 var result = unchecked(left + right);
-                updatedRegister = SetRegister32(updatedRegister, opcode == 0x01 ? rm : reg, result) with { Rflags = AddFlags32(left, right, result) };
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x01 ? rm : reg, result) with { Rflags = AddFlags32(left, right, result, context.Rflags) };
                 break;
             }
             case 0x09:
@@ -502,7 +502,7 @@ public sealed class GuestCpuInterpreter
             case 0x2B:
             {
                 var result = unchecked(left - right);
-                updatedRegister = SetRegister32(updatedRegister, opcode == 0x29 ? rm : reg, result) with { Rflags = SubtractFlags32(left, right, result) };
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x29 ? rm : reg, result) with { Rflags = SubtractFlags32(left, right, result, context.Rflags) };
                 break;
             }
             case 0x31:
@@ -514,10 +514,10 @@ public sealed class GuestCpuInterpreter
             }
             case 0x39:
             case 0x3B:
-                updatedRegister = updatedRegister with { Rflags = SubtractFlags32(left, right, unchecked(left - right)) };
+                updatedRegister = updatedRegister with { Rflags = SubtractFlags32(left, right, unchecked(left - right), context.Rflags) };
                 break;
             case 0x85:
-                updatedRegister = updatedRegister with { Rflags = LogicFlags32(left & right) };
+                updatedRegister = updatedRegister with { Rflags = LogicFlags32(left & right, context.Rflags) };
                 break;
         }
         return Success(updatedRegister, lengthRegister);
@@ -526,24 +526,24 @@ public sealed class GuestCpuInterpreter
     private static GuestCpuContext SetRegister32(GuestCpuContext context, int register, uint value) =>
         SetRegister(context, register, value);
 
-    private static ulong LogicFlags32(uint result)
+    private static ulong LogicFlags32(uint result, ulong previousFlags)
     {
         var flags = result == 0 ? ZeroFlag : 0;
         if ((result & 0x80000000u) != 0) flags |= SignFlag;
         if ((System.Numerics.BitOperations.PopCount((byte)result) & 1) == 0) flags |= ParityFlag;
-        return flags;
+        return (previousFlags & ~ArithmeticFlagsMask) | flags;
     }
 
-    private static ulong AddFlags32(uint left, uint right, uint result)
+    private static ulong AddFlags32(uint left, uint right, uint result, ulong previousFlags)
     {
-        var flags = LogicFlags32(result);
+        var flags = LogicFlags32(result, previousFlags);
         if (result < left) flags |= CarryFlag;
         if (((left ^ result) & (right ^ result) & 0x80000000u) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10u) != 0) flags |= AuxiliaryCarryFlag;
         return flags;
     }
 
-    private static ulong SubtractFlags32(uint left, uint right, uint result)
+    private static ulong SubtractFlags32(uint left, uint right, uint result, ulong previousFlags)
     {
         var flags = LogicFlags32(result);
         if (left < right) flags |= CarryFlag;
