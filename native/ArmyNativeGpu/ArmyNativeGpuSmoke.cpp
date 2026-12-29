@@ -96,7 +96,7 @@ int main()
         ArmyNative_DestroyBuffer(uploadBuffer);
         ArmyNative_DestroyContext(context);
         std::cerr << "D3D12 GPU buffer upload/copy/readback failed: " << transferResult
-                  << " checksum " << std::hex << actualChecksum << " expected " << expectedChecksum << "\\n";
+                  << " checksum " << std::hex << actualChecksum << " expected " << expectedChecksum << "\n";
         return 8;
     }
 
