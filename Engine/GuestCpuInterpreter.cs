@@ -374,6 +374,128 @@ public sealed class GuestCpuInterpreter
         }
     }
 
+    private static bool IsSupported32BitMemoryAlu(byte opcode) =>
+        opcode is 0x01 or 0x03 or 0x09 or 0x0B or 0x21 or 0x23 or
+            0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85;
+
+    private static GuestCpuStepResult Execute32BitMemoryAlu(
+        GuestAddressSpace memory, GuestCpuContext context, byte rex, byte opcode, byte modRm)
+    {
+        var effective = DecodeEffectiveAddress(memory, context, rex, modRm);
+        var memoryValue = memory.ReadUInt32(effective.Address);
+        var register = ((modRm >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
+        var registerValue = (uint)GetRegister(context, register);
+        var registerIsLeft = opcode is 0x03 or 0x0B or 0x23 or 0x2B or 0x33 or 0x3B;
+        var left = registerIsLeft ? registerValue : memoryValue;
+        var right = registerIsLeft ? memoryValue : registerValue;
+        var updated = context with { Rip = checked(context.Rip + (ulong)effective.InstructionLength) };
+        uint result;
+
+        switch (opcode)
+        {
+            case 0x01:
+            case 0x03:
+                result = unchecked(left + right);
+                if (opcode == 0x01) memory.WriteUInt32(effective.Address, result);
+                else updated = SetRegister32(updated, register, result);
+                updated = updated with { Rflags = AddFlags32(left, right, result, context.Rflags) };
+                break;
+            case 0x09:
+            case 0x0B:
+                result = left | right;
+                if (opcode == 0x09) memory.WriteUInt32(effective.Address, result);
+                else updated = SetRegister32(updated, register, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 0x21:
+            case 0x23:
+                result = left & right;
+                if (opcode == 0x21) memory.WriteUInt32(effective.Address, result);
+                else updated = SetRegister32(updated, register, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 0x29:
+            case 0x2B:
+                result = unchecked(left - right);
+                if (opcode == 0x29) memory.WriteUInt32(effective.Address, result);
+                else updated = SetRegister32(updated, register, result);
+                updated = updated with { Rflags = SubtractFlags32(left, right, result, context.Rflags) };
+                break;
+            case 0x31:
+            case 0x33:
+                result = left ^ right;
+                if (opcode == 0x31) memory.WriteUInt32(effective.Address, result);
+                else updated = SetRegister32(updated, register, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 0x39:
+            case 0x3B:
+                updated = updated with { Rflags = SubtractFlags32(left, right, unchecked(left - right), context.Rflags) };
+                break;
+            case 0x85:
+                updated = updated with { Rflags = LogicFlags32(left & right, context.Rflags) };
+                break;
+            default:
+                return Unsupported(context, $"Unsupported 32-bit memory ALU opcode 0x{opcode:X2}.");
+        }
+
+        return Success(updated, effective.InstructionLength);
+    }
+
+    private static GuestCpuStepResult Execute32BitImmediateMemoryAlu(
+        GuestAddressSpace memory, GuestCpuContext context, byte rex, byte opcode, byte modRm)
+    {
+        var effective = DecodeEffectiveAddress(memory, context, rex, modRm);
+        var extension = (modRm >> 3) & 7;
+        var immediateSize = opcode == 0x83 ? 1 : sizeof(uint);
+        var immediateBytes = memory.ReadExecutable(
+            checked(context.Rip + (ulong)effective.InstructionLength), immediateSize);
+        var immediate = opcode == 0x83
+            ? unchecked((uint)(int)(sbyte)immediateBytes[0])
+            : BitConverter.ToUInt32(immediateBytes, 0);
+        var left = memory.ReadUInt32(effective.Address);
+        var nextLength = effective.InstructionLength + immediateSize;
+        var updated = context with { Rip = checked(context.Rip + (ulong)nextLength) };
+        uint result;
+
+        switch (extension)
+        {
+            case 0:
+                result = unchecked(left + immediate);
+                memory.WriteUInt32(effective.Address, result);
+                updated = updated with { Rflags = AddFlags32(left, immediate, result, context.Rflags) };
+                break;
+            case 1:
+                result = left | immediate;
+                memory.WriteUInt32(effective.Address, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 4:
+                result = left & immediate;
+                memory.WriteUInt32(effective.Address, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 5:
+                result = unchecked(left - immediate);
+                memory.WriteUInt32(effective.Address, result);
+                updated = updated with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
+                break;
+            case 6:
+                result = left ^ immediate;
+                memory.WriteUInt32(effective.Address, result);
+                updated = updated with { Rflags = LogicFlags32(result, context.Rflags) };
+                break;
+            case 7:
+                result = unchecked(left - immediate);
+                updated = updated with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
+                break;
+            default:
+                return Unsupported(context, $"Unsupported 32-bit immediate memory ALU extension /{extension}.");
+        }
+
+        return Success(updated, nextLength);
+    }
+
     private static bool IsSupported64BitMemoryAlu(byte opcode) =>
         opcode is 0x01 or 0x03 or 0x09 or 0x0B or 0x21 or 0x23 or
             0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85;
@@ -559,7 +681,7 @@ public sealed class GuestCpuInterpreter
         {
             var modRm = memory.ReadExecutable(checked(context.Rip + (rex == 0 ? 1UL : 2UL)), 1)[0];
             if ((modRm >> 6) != 3)
-                return Unsupported(context, "32-bit immediate arithmetic memory operands are not supported yet.");
+                return Execute32BitImmediateMemoryAlu(memory, context, rex, opcode, modRm);
             var extension = (modRm >> 3) & 7;
             var destination = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
             var immediateSize = opcode == 0x83 ? 1 : sizeof(uint);
@@ -623,17 +745,23 @@ public sealed class GuestCpuInterpreter
         var mod = modRmByte >> 6;
         if (mod != 3)
         {
-            if (opcode is not (0x89 or 0x8B or 0x8D))
-                return Unsupported(context, "32-bit arithmetic memory operands are not supported yet.");
-            var effective = DecodeEffectiveAddress(memory, context, rex, modRmByte);
-            var updatedMemory = context with { Rip = checked(context.Rip + (ulong)effective.InstructionLength) };
-            if (opcode == 0x89)
-                memory.WriteUInt32(effective.Address, (uint)GetRegister(context, reg));
-            else if (opcode == 0x8B)
-                updatedMemory = SetRegister32(updatedMemory, reg, memory.ReadUInt32(effective.Address));
-            else
-                updatedMemory = SetRegister32(updatedMemory, reg, unchecked((uint)effective.Address));
-            return Success(updatedMemory, effective.InstructionLength);
+            if (opcode is 0x89 or 0x8B or 0x8D)
+            {
+                var effective = DecodeEffectiveAddress(memory, context, rex, modRmByte);
+                var updatedMemory = context with { Rip = checked(context.Rip + (ulong)effective.InstructionLength) };
+                if (opcode == 0x89)
+                    memory.WriteUInt32(effective.Address, (uint)GetRegister(context, reg));
+                else if (opcode == 0x8B)
+                    updatedMemory = SetRegister32(updatedMemory, reg, memory.ReadUInt32(effective.Address));
+                else
+                    updatedMemory = SetRegister32(updatedMemory, reg, unchecked((uint)effective.Address));
+                return Success(updatedMemory, effective.InstructionLength);
+            }
+
+            if (IsSupported32BitMemoryAlu(opcode))
+                return Execute32BitMemoryAlu(memory, context, rex, opcode, modRmByte);
+
+            return Unsupported(context, "This 32-bit AMD64 memory-operand instruction is not supported yet.");
         }
 
         if (opcode == 0x8D)
