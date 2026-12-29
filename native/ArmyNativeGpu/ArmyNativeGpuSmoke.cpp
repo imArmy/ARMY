@@ -128,12 +128,50 @@ int main()
     uint32_t firstPixel = 0;
     const int32_t renderResult = ArmyNative_RenderClearAndReadback(
         context, 64, 64, 0.25f, 0.5f, 0.75f, 1.0f, 10000, &firstPixel);
+    if (renderResult != 0)
+    {
+        ArmyNative_DestroyBuffer(uploadBuffer);
+        ArmyNative_DestroyContext(context);
+        std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\\n";
+        return 10;
+    }
+
+    uint32_t triangleCenter = 0;
+    uint32_t triangleCorner = 0;
+    const int32_t triangleResult = ArmyNative_RenderTriangleAndReadback(
+        context, 128, 128, 10000, &triangleCenter, &triangleCorner);
     ArmyNative_DestroyBuffer(uploadBuffer);
     ArmyNative_DestroyContext(context);
+    if (triangleResult != 0)
+    {
+        std::cerr << "D3D12 vertex/pixel shader triangle render failed: " << triangleResult << "\\n";
+        return 11;
+    }
+
+    const uint8_t triangleRed = static_cast<uint8_t>(triangleCenter & 0xFFu);
+    const uint8_t triangleGreen = static_cast<uint8_t>((triangleCenter >> 8) & 0xFFu);
+    const uint8_t triangleBlue = static_cast<uint8_t>((triangleCenter >> 16) & 0xFFu);
+    const uint8_t triangleAlpha = static_cast<uint8_t>((triangleCenter >> 24) & 0xFFu);
+    const uint8_t cornerRed = static_cast<uint8_t>(triangleCorner & 0xFFu);
+    const uint8_t cornerGreen = static_cast<uint8_t>((triangleCorner >> 8) & 0xFFu);
+    const uint8_t cornerBlue = static_cast<uint8_t>((triangleCorner >> 16) & 0xFFu);
+    if (triangleRed < 240 || triangleGreen < 48 || triangleGreen > 54 ||
+        triangleBlue < 18 || triangleBlue > 23 || triangleAlpha < 254 ||
+        cornerRed < 9 || cornerRed > 11 || cornerGreen < 19 || cornerGreen > 21 ||
+        cornerBlue < 39 || cornerBlue > 42)
+    {
+        std::cerr << "D3D12 triangle pixels do not match shader/clear colors. center=0x"
+                  << std::hex << triangleCenter << " corner=0x" << triangleCorner << "\\n";
+        return 12;
+    }
+
+    std::cout << "Triangle pixel verification passed: center=0x" << std::hex
+              << triangleCenter << " corner=0x" << triangleCorner << "\\n";
+
     if (renderResult != 0)
     {
         std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
-        return 10;
+        return 13;
     }
 
     const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
