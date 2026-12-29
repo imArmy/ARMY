@@ -394,35 +394,35 @@ public sealed class GuestCpuInterpreter
             var immediate = opcode == 0x83
                 ? unchecked((uint)(int)(sbyte)bytes[0])
                 : BitConverter.ToUInt32(bytes, 0);
-            var left = (uint)GetRegister(context, destination);
+            var immediateLeft = (uint)GetRegister(context, destination);
             var nextLength = (rex == 0 ? 2 : 3) + immediateSize;
             var updated = context with { Rip = checked(context.Rip + (ulong)nextLength) };
             uint result;
             switch (extension)
             {
                 case 0:
-                    result = unchecked(left + immediate);
-                    updated = SetRegister32(updated, destination, result) with { Rflags = AddFlags32(left, immediate, result, context.Rflags) };
+                    result = unchecked(immediateLeft + immediate);
+                    updated = SetRegister32(updated, destination, result) with { Rflags = AddFlags32(immediateLeft, immediate, result, context.Rflags) };
                     break;
                 case 1:
-                    result = left | immediate;
+                    result = immediateLeft | immediate;
                     updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 4:
-                    result = left & immediate;
+                    result = immediateLeft & immediate;
                     updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 5:
-                    result = unchecked(left - immediate);
-                    updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
+                    result = unchecked(immediateLeft - immediate);
+                    updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(immediateLeft, immediate, result, context.Rflags) };
                     break;
                 case 6:
                     result = left ^ immediate;
                     updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result, context.Rflags) };
                     break;
                 case 7:
-                    result = unchecked(left - immediate);
-                    updated = updated with { Rflags = SubtractFlags32(left, immediate, result, context.Rflags) };
+                    result = unchecked(immediateLeft - immediate);
+                    updated = updated with { Rflags = SubtractFlags32(immediateLeft, immediate, result, context.Rflags) };
                     break;
                 default:
                     return Unsupported(context, $"Unsupported 32-bit immediate arithmetic extension /{extension}.");
