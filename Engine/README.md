@@ -26,9 +26,9 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. The parser must not be treated as an Xbox command processor.
 
-### Каталог PM4 opcode (экспериментально)
+### Реальное копирование диапазона GPU-буфера
 
-Парсер дополнительно помечает небольшой набор распространённых AMD PM4 opcode (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER и синхронизацию). Неизвестные opcode остаются неизвестными; каталог не декодирует payload и не утверждает совместимость с конкретной Xbox-прошивкой или поколением GPU. Для Type-2 проверяются зарезервированные биты заголовка.
+Native D3D12 API теперь умеет копировать заданный диапазон из UPLOAD/DEFAULT буфера в DEFAULT-буфер, выставлять необходимые переходы состояний, копировать результат в READBACK и проверять FNV-1a checksum. При тайм-ауте GPU-ресурсы удерживаются до завершения fence. Managed smoke test проверяет смещения источника/назначения и байты результата. Это реальная операция D3D12 над host GPU-ресурсами, но пока не выполнение Xbox PM4-пакетов.
 
 ### Текущая граница backend
 
@@ -84,9 +84,9 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, including payload-length and stream-size checks and rejection of reserved Type-1 packets.
 - **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. This is not an Xbox command processor.
 
-### PM4 opcode catalog (experimental)
+### Native GPU buffer-region copy
 
-The parser annotates a small set of common AMD PM4 opcode IDs (NOP, DISPATCH, DRAW, SET_CONTEXT_REG, SET_SH_REG, INDIRECT_BUFFER and synchronization). Unknown opcode IDs remain unclassified; this catalog does not decode payloads or claim compatibility with a specific Xbox firmware or GPU generation. Type-2 reserved header bits are validated.
+The native D3D12 API can now copy a selected range from an UPLOAD/DEFAULT buffer into a DEFAULT buffer, issue the required resource-state transitions, copy the result into READBACK memory and verify its FNV-1a checksum. GPU resources are retained across a timed-out fence until completion. The managed smoke test checks source/destination offsets and the returned bytes. This is a real host D3D12 operation, not Xbox PM4 packet execution.
 
 ### Current backend boundary
 
