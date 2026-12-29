@@ -21,6 +21,11 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
 - The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
 
+### AMD PM4 packet framing (experimental parser slice)
+
+- **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
+- **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. The parser must not be treated as an Xbox command processor.
+
 ### Текущая граница backend
 
 - The host resolves the selected game folder and installs/verifies runtime packages.
@@ -69,6 +74,11 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 - **Implemented:** an original managed validator for a bounded guest command stream. It tracks resource IDs and lifetimes, validates resource-state transitions and copy ranges, and checks dispatch and draw bounds.
 - **Not implemented:** Xbox GPU packet decoding, guest-to-D3D12 command translation, guest virtual-memory mapping, complete texture/format support, shader ISA translation, presentation/swapchain integration or game compatibility.
 - This is a validation boundary for future translation, not a game command processor.
+
+### AMD PM4 packet framing (experimental parser slice)
+
+- **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, including payload-length and stream-size checks and rejection of reserved Type-1 packets.
+- **Not implemented:** Xbox-specific packet semantics, register maps, guest GPU virtual addresses, memory mapping, shader ISA translation or D3D12 command submission. This is not an Xbox command processor.
 
 ### Current backend boundary
 

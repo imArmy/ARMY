@@ -112,6 +112,32 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 2,
             "Zero-sized and oversized guest allocations must be rejected.");
     })
+,
+    ("Decode PM4 Type-2 and Type-3 packet framing", () =>
+    {
+        var decoder = new AmdPm4PacketDecoder();
+        var words = new uint[] { 0x80000000, 0xC0011500, 0x00000001, 0x00000002 };
+        var result = decoder.Decode(words);
+        Assert(result.IsValid && result.Packets.Count == 2, "Valid Type-2 and Type-3 packets should decode.");
+        Assert(result.Packets[1].Type == Pm4PacketType.Type3 &&
+               result.Packets[1].Opcode == 0x15 && result.Packets[1].Payload.Count == 2,
+            "Type-3 opcode and payload length were decoded incorrectly.");
+    }),
+    ("Reject truncated and reserved PM4 packets", () =>
+    {
+        var decoder = new AmdPm4PacketDecoder();
+        var truncated = decoder.Decode(new uint[] { 0xC0021500, 0x00000001 });
+        var reserved = decoder.Decode(new uint[] { 0x40000000 });
+        Assert(!truncated.IsValid && truncated.Errors.Count == 1, "Truncated packets must be rejected.");
+        Assert(!reserved.IsValid && reserved.Errors.Count == 1, "Reserved Type-1 packets must be rejected.");
+    }),
+    ("Reject oversized PM4 streams", () =>
+    {
+        var decoder = new AmdPm4PacketDecoder();
+        var words = new uint[AmdPm4PacketDecoder.MaximumStreamDwords + 1];
+        var result = decoder.Decode(words);
+        Assert(!result.IsValid && result.Errors.Count == 1, "Oversized packet streams must be rejected.");
+    })
 };
 
 var failures = new List<string>();
