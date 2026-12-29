@@ -441,17 +441,40 @@ public partial class MainWindow : Window
         SidebarRuntimeText.Text = "Среда " + RuntimeVersion + " · графические компоненты готовы";
     }
 
-    private static string? ResolveRuntimeGameDirectory(string selectedDirectory)
+    // Resolve a known game entry point without requiring one hard-coded filename.
+    // Never launch an arbitrary helper/updater executable found in the selected folder.
+    private static string? ResolveRuntimeGameExecutable(string selectedDirectory)
     {
         if (!Directory.Exists(selectedDirectory)) return null;
-        var direct = Path.Combine(selectedDirectory, "game_scarlett_master.exe");
-        if (File.Exists(direct)) return selectedDirectory;
+        string[] candidates =
+        {
+            "game_scarlett_master.exe",
+            "GTA6.exe",
+            "GTA6Game.exe",
+            "GTA6-Win64-Shipping.exe",
+            "PlayGTAVI.exe",
+            "game.exe"
+        };
+
         try
         {
-            var match = Directory.EnumerateFiles(selectedDirectory, "game_scarlett_master.exe", SearchOption.AllDirectories).FirstOrDefault();
-            return match is null ? null : Path.GetDirectoryName(match);
+            foreach (var name in candidates)
+            {
+                var direct = Path.Combine(selectedDirectory, name);
+                if (File.Exists(direct)) return direct;
+            }
+
+            foreach (var name in candidates)
+            {
+                var match = Directory.EnumerateFiles(selectedDirectory, name, SearchOption.AllDirectories)
+                    .OrderBy(path => path.Count(ch => ch == Path.DirectorySeparatorChar || ch == Path.AltDirectorySeparatorChar))
+                    .FirstOrDefault();
+                if (match is not null) return match;
+            }
         }
-        catch { return null; }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+        return null;
     }
 
     private static void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
@@ -556,15 +579,15 @@ public partial class MainWindow : Window
         }
         try
         {
-            var gameDirectory = ResolveRuntimeGameDirectory(_settings.GameDirectory);
-            if (gameDirectory is null)
-                throw new DirectoryNotFoundException("В выбранной папке не найден game_scarlett_master.exe. Выбери папку с распакованными файлами игры, поддерживаемыми средой.");
-            GameStatusText.Text = "Проверяем игровую среду…";
+            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
+            if (gameExe is null)
+                throw new FileNotFoundException("В выбранной папке не найден поддерживаемый файл запуска. ARMY проверяет game_scarlett_master.exe, GTA6.exe, GTA6Game.exe, GTA6-Win64-Shipping.exe, PlayGTAVI.exe и game.exe. Если в папке только архивы или данные без EXE, сначала нужна совместимая распакованная сборка.");
+            var gameDirectory = Path.GetDirectoryName(gameExe)!;
+            GameStatusText.Text = "Проверяем игровые файлы…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
             ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
             var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
             if (!File.Exists(cli)) throw new FileNotFoundException("Файл запуска игровой среды не найден.", cli);
-            var gameExe = Path.Combine(gameDirectory, "game_scarlett_master.exe");
             var startInfo = new ProcessStartInfo(cli)
             {
                 WorkingDirectory = runtimeDirectory,
@@ -599,9 +622,10 @@ public partial class MainWindow : Window
         }
         try
         {
-            var gameDirectory = ResolveRuntimeGameDirectory(_settings.GameDirectory);
-            if (gameDirectory is null)
-                throw new DirectoryNotFoundException("В выбранной папке не найден game_scarlett_master.exe. Выбери папку с распакованными файлами игры, поддерживаемыми средой.");
+            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
+            if (gameExe is null)
+                throw new FileNotFoundException("Не найден поддерживаемый файл запуска игры. Для подготовки шейдеров нужна распакованная совместимая сборка, а не только архивы или отдельные ресурсы.");
+            var gameDirectory = Path.GetDirectoryName(gameExe)!;
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
             ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
             var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
