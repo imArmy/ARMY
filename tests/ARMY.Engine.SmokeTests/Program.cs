@@ -146,12 +146,13 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
         BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
-        BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
+        BitConverter.GetBytes(2u).CopyTo(bytes, 0x214);
         BitConverter.GetBytes(1u).CopyTo(bytes, 0x218);
         BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
         BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220);
         BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224);
         BitConverter.GetBytes(0x1080u).CopyTo(bytes, 0x240);
+        BitConverter.GetBytes(0x1090u).CopyTo(bytes, 0x244); // Ordinal-only export.
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
         System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
@@ -166,15 +167,15 @@ var checks = new List<(string Name, Action Run)>
             var resolver = new GuestImportResolver();
             var registered = new GuestPeExportRegistrar().Register(
                 resolver, "armygame.dll", image, inspected);
-            Assert(registered.Success && registered.RegisteredCount == 1,
+            Assert(registered.Success && registered.RegisteredCount == 2,
                 "The mapped PE export should register as a guest module.");
             Assert(resolver.TryResolve(
                     new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out var byName) &&
                    byName == image.ImageBase + 0x1080,
                 "The named export did not resolve to its mapped guest address.");
             Assert(resolver.TryResolve(
-                    new GuestImportRequest("armygame.dll", null, 1), out var byOrdinal) &&
-                   byOrdinal == image.ImageBase + 0x1080,
+                    new GuestImportRequest("armygame.dll", null, 2), out var byOrdinal) &&
+                   byOrdinal == image.ImageBase + 0x1090,
                 "The ordinal-only lookup did not resolve to its mapped guest address.");
         }
         finally
