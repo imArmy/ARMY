@@ -409,6 +409,7 @@ public sealed class GuestCpuInterpreter
     private const ulong AuxiliaryCarryFlag = 1UL << 4;
     private const ulong ZeroFlag = 1UL << 6;
     private const ulong SignFlag = 1UL << 7;
+    private const ulong SignFlag64 = 1UL << 63;
     private const ulong OverflowFlag = 1UL << 11;
 
     private static bool IsZero(ulong flags) => (flags & ZeroFlag) != 0;
@@ -421,7 +422,7 @@ public sealed class GuestCpuInterpreter
     private static ulong LogicFlags(ulong result)
     {
         var flags = result == 0 ? ZeroFlag : 0;
-        if ((result & SignFlag) != 0) flags |= SignFlag;
+        if ((result & SignFlag64) != 0) flags |= SignFlag;
         if ((System.Numerics.BitOperations.PopCount((byte)result) & 1) == 0) flags |= ParityFlag;
         return flags;
     }
@@ -430,7 +431,7 @@ public sealed class GuestCpuInterpreter
     {
         var flags = LogicFlags(result);
         if (result < left) flags |= CarryFlag;
-        if (((left ^ result) & (right ^ result) & SignFlag) != 0) flags |= OverflowFlag;
+        if (((left ^ result) & (right ^ result) & SignFlag64) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
         return flags;
     }
@@ -439,7 +440,7 @@ public sealed class GuestCpuInterpreter
     {
         var flags = LogicFlags(result);
         if (left < right) flags |= CarryFlag;
-        if (((left ^ right) & (left ^ result) & SignFlag) != 0) flags |= OverflowFlag;
+        if (((left ^ right) & (left ^ result) & SignFlag64) != 0) flags |= OverflowFlag;
         if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
         return flags;
     }
