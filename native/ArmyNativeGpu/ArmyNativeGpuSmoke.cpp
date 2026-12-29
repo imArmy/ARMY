@@ -69,15 +69,37 @@ int main()
 
     uint64_t completedFence = 0;
     const int32_t submitResult = ArmyNative_SubmitEmptyFrame(context, 10000, &completedFence);
-    ArmyNative_DestroyBuffer(uploadBuffer);
-    ArmyNative_DestroyContext(context);
-
     if (submitResult != 0 || completedFence == 0)
     {
+        ArmyNative_DestroyBuffer(uploadBuffer);
+        ArmyNative_DestroyContext(context);
         std::cerr << "D3D12 command queue/fence synchronization failed: " << submitResult << "\n";
         return 7;
     }
 
-    std::cout << "ARMY Native GPU ABI, D3D12 upload buffer and queue/fence smoke tests passed.\n";
+    uint32_t firstPixel = 0;
+    const int32_t renderResult = ArmyNative_RenderClearAndReadback(
+        context, 64, 64, 0.25f, 0.5f, 0.75f, 1.0f, 10000, &firstPixel);
+    ArmyNative_DestroyBuffer(uploadBuffer);
+    ArmyNative_DestroyContext(context);
+    if (renderResult != 0)
+    {
+        std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
+        return 8;
+    }
+
+    const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
+    const uint8_t green = static_cast<uint8_t>((firstPixel >> 8) & 0xFFu);
+    const uint8_t blue = static_cast<uint8_t>((firstPixel >> 16) & 0xFFu);
+    const uint8_t alpha = static_cast<uint8_t>((firstPixel >> 24) & 0xFFu);
+    if (red < 63 || red > 65 || green < 127 || green > 129 ||
+        blue < 190 || blue > 193 || alpha < 254)
+    {
+        std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
+                  << std::hex << firstPixel << "\n";
+        return 9;
+    }
+
+    std::cout << "ARMY Native GPU ABI, D3D12 resources, queue/fence and off-screen render/readback tests passed.\n";
     return 0;
 }
