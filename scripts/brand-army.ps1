@@ -231,11 +231,13 @@ if ($actualShaderPack -cne $pinnedShaderPack) {
 $newCheck = @'
 if ($actualShaderPack -cne $pinnedShaderPack) {
     $pcsetupText = Get-Content -Raw -LiteralPath $pcsetupPath
-    $pcsetupText = [regex]::Replace(
-        $pcsetupText,
-        '(?m)(const SHADER_PACK_SHA256:\s*&str\s*=\s*")[0-9a-f]{64}(\";)',
-        ('$1' + $actualShaderPack + '$2')
-    )
+    $fingerprintPattern = 'const SHADER_PACK_SHA256: &str = "[0-9a-f]{64}";'
+    $fingerprintReplacement = 'const SHADER_PACK_SHA256: &str = "' + $actualShaderPack + '";'
+    $updatedPcsetupText = [regex]::Replace($pcsetupText, $fingerprintPattern, $fingerprintReplacement)
+    if ($updatedPcsetupText -ceq $pcsetupText) {
+        throw 'Could not find the exact SHADER_PACK_SHA256 declaration to update.'
+    }
+    $pcsetupText = $updatedPcsetupText
     if ($pcsetupText -notmatch [regex]::Escape($actualShaderPack)) {
         throw 'Failed to update launcher shader-pack fingerprint.'
     }
