@@ -30,3 +30,17 @@ ARMY_NATIVE_GPU_API void ArmyNative_DestroyBuffer(ArmyNativeBuffer* buffer);
 // Submits an empty DIRECT command list and waits for its fence.
 // This validates queue submission and GPU synchronization; it is not game command translation.
 ARMY_NATIVE_GPU_API int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeoutMs, uint64_t* completedFenceValue);
+
+// Creates an off-screen RGBA8 render target, clears it, copies it to a readback
+// buffer and returns the first pixel packed as 0xAABBGGRR. This validates
+// resource transitions, RTV descriptors, clear commands, copies and readback.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_RenderClearAndReadback(
+    ArmyNativeContext* context,
+    uint32_t width,
+    uint32_t height,
+    float red,
+    float green,
+    float blue,
+    float alpha,
+    uint32_t timeoutMs,
+    uint32_t* firstPixelRgba);
