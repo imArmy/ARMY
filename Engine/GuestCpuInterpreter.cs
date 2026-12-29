@@ -74,6 +74,55 @@ public sealed class GuestCpuInterpreter
             if (opcode == 0x90)
                 return Success(context with { Rip = checked(context.Rip + 1) }, 1);
 
+            if (opcode is 0x74 or 0x75)
+            {
+                var displacement = unchecked((sbyte)memory.ReadExecutable(checked(context.Rip + 1), 1)[0]);
+                var take = opcode == 0x74 ? IsZero(context.Rflags) : !IsZero(context.Rflags);
+                var nextRip = checked(context.Rip + 2);
+                return Success(context with { Rip = take ? AddRelative(nextRip, displacement) : nextRip }, 2);
+            }
+
+            if (opcode == 0xEB)
+            {
+                var displacement = unchecked((sbyte)memory.ReadExecutable(checked(context.Rip + 1), 1)[0]);
+                var target = AddRelative(checked(context.Rip + 2), displacement);
+                if (!memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
+                    return Unsupported(context, "JMP target is not a mapped executable guest address.");
+                return Success(context with { Rip = target }, 2);
+            }
+
+            if (opcode is 0xE8 or 0xE9)
+            {
+                var displacementBytes = memory.ReadExecutable(checked(context.Rip + 1), sizeof(int));
+                var displacement = BitConverter.ToInt32(displacementBytes, 0);
+                var nextRip = checked(context.Rip + 5);
+                var target = AddRelative(nextRip, displacement);
+                if (!memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
+                    return Unsupported(context, "Relative branch target is not a mapped executable guest address.");
+                if (opcode == 0xE9)
+                    return Success(context with { Rip = target }, 5);
+
+                var nextStack = checked(context.Rsp - sizeof(ulong));
+                memory.WriteUInt64(nextStack, nextRip);
+                return Success(context with { Rip = target, Rsp = nextStack }, 5);
+            }
+
+            if (opcode == 0x0F)
+            {
+                var second = memory.ReadExecutable(checked(context.Rip + 1), 1)[0];
+                if (second is 0x84 or 0x85)
+                {
+                    var displacement = BitConverter.ToInt32(memory.ReadExecutable(checked(context.Rip + 2), sizeof(int)), 0);
+                    var nextRip = checked(context.Rip + 6);
+                    var take = second == 0x84 ? IsZero(context.Rflags) : !IsZero(context.Rflags);
+                    var target = take ? AddRelative(nextRip, displacement) : nextRip;
+                    if (take && !memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
+                        return Unsupported(context, "Conditional branch target is not a mapped executable guest address.");
+                    return Success(context with { Rip = target }, 6);
+                }
+                return Unsupported(context, $"Unsupported AMD64 two-byte opcode 0x0F 0x{second:X2}.");
+            }
+
             if (opcode is >= 0x50 and <= 0x5F)
                 return ExecuteStackRegister(memory, context, opcode, 0, 1);
 
@@ -100,22 +149,59 @@ public sealed class GuestCpuInterpreter
                     return Success(updated, 10);
                 }
 
-                if (operation is 0x89 or 0x8B)
+                if (operation is 0x89 or 0x8B or 0x01 or 0x03 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85)
                 {
                     var instruction = memory.ReadExecutable(context.Rip, 3);
                     var modRm = instruction[2];
                     if ((modRm >> 6) != 3)
-                        return Unsupported(context, "AMD64 MOV memory operands are not supported yet.");
+                        return Unsupported(context, "AMD64 register-only instruction does not accept a memory operand in this interpreter.");
 
                     var reg = ((modRm >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
                     var rm = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
-                    var source = operation == 0x89 ? reg : rm;
-                    var destination = operation == 0x89 ? rm : reg;
-                    var value = GetRegister(context, source);
-                    var updated = SetRegister(context, destination, value) with
+                    var left = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? reg : rm);
+                    var right = GetRegister(context, operation is 0x03 or 0x2B or 0x33 or 0x3B ? rm : reg);
+                    var updated = context with { Rip = checked(context.Rip + 3) };
+
+                    switch (operation)
                     {
-                        Rip = checked(context.Rip + 3)
-                    };
+                        case 0x89:
+                            updated = SetRegister(updated, rm, GetRegister(context, reg));
+                            break;
+                        case 0x8B:
+                            updated = SetRegister(updated, reg, GetRegister(context, rm));
+                            break;
+                        case 0x01:
+                        case 0x03:
+                        {
+                            var result = unchecked(left + right);
+                            updated = SetRegister(updated, operation == 0x01 ? rm : reg, result);
+                            updated = updated with { Rflags = AddFlags(left, right, result) };
+                            break;
+                        }
+                        case 0x29:
+                        case 0x2B:
+                        {
+                            var result = unchecked(left - right);
+                            updated = SetRegister(updated, operation == 0x29 ? rm : reg, result);
+                            updated = updated with { Rflags = SubtractFlags(left, right, result) };
+                            break;
+                        }
+                        case 0x31:
+                        case 0x33:
+                        {
+                            var result = left ^ right;
+                            updated = SetRegister(updated, operation == 0x31 ? rm : reg, result);
+                            updated = updated with { Rflags = LogicFlags(result) };
+                            break;
+                        }
+                        case 0x39:
+                        case 0x3B:
+                            updated = updated with { Rflags = SubtractFlags(left, right, unchecked(left - right)) };
+                            break;
+                        case 0x85:
+                            updated = updated with { Rflags = LogicFlags(left & right) };
+                            break;
+                    }
                     return Success(updated, 3);
                 }
 
@@ -140,6 +226,47 @@ public sealed class GuestCpuInterpreter
         {
             return Unsupported(context, "Guest instruction access failed: " + ex.Message);
         }
+    }
+
+    private const ulong CarryFlag = 1UL << 0;
+    private const ulong ParityFlag = 1UL << 2;
+    private const ulong AuxiliaryCarryFlag = 1UL << 4;
+    private const ulong ZeroFlag = 1UL << 6;
+    private const ulong SignFlag = 1UL << 7;
+    private const ulong OverflowFlag = 1UL << 11;
+    private const ulong ArithmeticFlagMask = CarryFlag | ParityFlag | AuxiliaryCarryFlag | ZeroFlag | SignFlag | OverflowFlag;
+
+    private static bool IsZero(ulong flags) => (flags & ZeroFlag) != 0;
+
+    private static ulong AddRelative(ulong nextRip, int displacement) =>
+        displacement >= 0
+            ? checked(nextRip + (uint)displacement)
+            : checked(nextRip - (uint)(-(long)displacement));
+
+    private static ulong LogicFlags(ulong result)
+    {
+        var flags = result == 0 ? ZeroFlag : 0;
+        if ((result & SignFlag) != 0) flags |= SignFlag;
+        if ((System.Numerics.BitOperations.PopCount((byte)result) & 1) == 0) flags |= ParityFlag;
+        return flags;
+    }
+
+    private static ulong AddFlags(ulong left, ulong right, ulong result)
+    {
+        var flags = LogicFlags(result);
+        if (result < left) flags |= CarryFlag;
+        if (((left ^ result) & (right ^ result) & SignFlag) != 0) flags |= OverflowFlag;
+        if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
+        return flags;
+    }
+
+    private static ulong SubtractFlags(ulong left, ulong right, ulong result)
+    {
+        var flags = LogicFlags(result);
+        if (left < right) flags |= CarryFlag;
+        if (((left ^ right) & (left ^ result) & SignFlag) != 0) flags |= OverflowFlag;
+        if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryCarryFlag;
+        return flags;
     }
 
     private static GuestCpuStepResult ExecuteStackRegister(
