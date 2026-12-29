@@ -484,6 +484,229 @@ int32_t ArmyNative_CopyBufferRegionAndReadback(
     return 0;
 }
 
+
+int32_t ArmyNative_WriteDefaultBuffer(
+    ArmyNativeContext* context,
+    ArmyNativeBuffer* destination,
+    const void* data,
+    uint64_t sizeBytes,
+    uint32_t timeoutMs)
+{
+    if (!context || !destination || !destination->resource || !data ||
+        destination->heapType != 0 || sizeBytes == 0 ||
+        sizeBytes > destination->sizeBytes || sizeBytes > static_cast<uint64_t>(SIZE_MAX))
+        return static_cast<int32_t>(E_INVALIDARG);
+
+    D3D12_HEAP_PROPERTIES uploadHeap{};
+    uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    uploadHeap.CreationNodeMask = 1;
+    uploadHeap.VisibleNodeMask = 1;
+    D3D12_RESOURCE_DESC uploadDesc{};
+    uploadDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    uploadDesc.Width = sizeBytes;
+    uploadDesc.Height = 1;
+    uploadDesc.DepthOrArraySize = 1;
+    uploadDesc.MipLevels = 1;
+    uploadDesc.Format = DXGI_FORMAT_UNKNOWN;
+    uploadDesc.SampleDesc.Count = 1;
+    uploadDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+    ComPtr<ID3D12Resource> upload;
+    HRESULT hr = context->device->CreateCommittedResource(
+        &uploadHeap, D3D12_HEAP_FLAG_NONE, &uploadDesc,
+        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_RANGE noRead{ 0, 0 };
+    void* mapped = nullptr;
+    hr = upload->Map(0, &noRead, &mapped);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    std::memcpy(mapped, data, static_cast<size_t>(sizeBytes));
+    D3D12_RANGE written{ 0, static_cast<SIZE_T>(sizeBytes) };
+    upload->Unmap(0, &written);
+
+    std::lock_guard<std::mutex> guard(context->submissionMutex);
+    const uint64_t completedBefore = context->fence->GetCompletedValue();
+    if (completedBefore == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completedBefore](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completedBefore; }),
+        context->pendingGpuObjects.end());
+
+    hr = context->allocator->Reset();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    hr = context->commandList->Reset(context->allocator.Get(), nullptr);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    const D3D12_RESOURCE_STATES originalState = destination->state;
+    if (originalState != D3D12_RESOURCE_STATE_COPY_DEST)
+    {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = destination->resource.Get();
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = originalState;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+        context->commandList->ResourceBarrier(1, &barrier);
+    }
+    context->commandList->CopyBufferRegion(destination->resource.Get(), 0, upload.Get(), 0, sizeBytes);
+    if (originalState != D3D12_RESOURCE_STATE_COPY_DEST)
+    {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = destination->resource.Get();
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+        barrier.Transition.StateAfter = originalState;
+        context->commandList->ResourceBarrier(1, &barrier);
+    }
+
+    hr = context->commandList->Close();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    ID3D12CommandList* lists[] = { context->commandList.Get() };
+    context->queue->ExecuteCommandLists(1, lists);
+    const uint64_t fenceValue = context->nextFenceValue++;
+    hr = context->queue->Signal(context->fence.Get(), fenceValue);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    try
+    {
+        ArmyNativePendingGpuObjects pending{};
+        pending.fenceValue = fenceValue;
+        pending.uploadBuffer = upload;
+        pending.defaultBuffer = destination->resource;
+        context->pendingGpuObjects.push_back(std::move(pending));
+    }
+    catch (...)
+    {
+        if (SUCCEEDED(context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+        return static_cast<int32_t>(E_OUTOFMEMORY);
+    }
+
+    if (context->fence->GetCompletedValue() < fenceValue)
+    {
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
+        if (FAILED(hr)) return static_cast<int32_t>(hr);
+        const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
+        if (waitResult == WAIT_TIMEOUT)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+        if (waitResult != WAIT_OBJECT_0)
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
+    }
+
+    const uint64_t completed = context->fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),
+        context->pendingGpuObjects.end());
+    return 0;
+}
+
+int32_t ArmyNative_TransitionBuffer(
+    ArmyNativeContext* context,
+    ArmyNativeBuffer* buffer,
+    uint32_t beforeState,
+    uint32_t afterState,
+    uint32_t timeoutMs)
+{
+    if (!context || !buffer || !buffer->resource || buffer->heapType != 0)
+        return static_cast<int32_t>(E_INVALIDARG);
+    const auto isSupported = [](uint32_t state)
+    {
+        return state == D3D12_RESOURCE_STATE_COMMON ||
+            state == D3D12_RESOURCE_STATE_COPY_SOURCE ||
+            state == D3D12_RESOURCE_STATE_COPY_DEST ||
+            state == D3D12_RESOURCE_STATE_UNORDERED_ACCESS ||
+            state == D3D12_RESOURCE_STATE_RENDER_TARGET ||
+            state == D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE ||
+            state == D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE ||
+            state == (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    };
+    if (!isSupported(beforeState) || !isSupported(afterState))
+        return static_cast<int32_t>(E_INVALIDARG);
+
+    std::lock_guard<std::mutex> guard(context->submissionMutex);
+    if (buffer->state != static_cast<D3D12_RESOURCE_STATES>(beforeState))
+        return static_cast<int32_t>(E_INVALIDARG);
+    if (beforeState == afterState) return 0;
+
+    const uint64_t completedBefore = context->fence->GetCompletedValue();
+    if (completedBefore == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completedBefore](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completedBefore; }),
+        context->pendingGpuObjects.end());
+
+    HRESULT hr = context->allocator->Reset();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    hr = context->commandList->Reset(context->allocator.Get(), nullptr);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = buffer->resource.Get();
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore = static_cast<D3D12_RESOURCE_STATES>(beforeState);
+    barrier.Transition.StateAfter = static_cast<D3D12_RESOURCE_STATES>(afterState);
+    context->commandList->ResourceBarrier(1, &barrier);
+    hr = context->commandList->Close();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    ID3D12CommandList* lists[] = { context->commandList.Get() };
+    context->queue->ExecuteCommandLists(1, lists);
+    const uint64_t fenceValue = context->nextFenceValue++;
+    hr = context->queue->Signal(context->fence.Get(), fenceValue);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    buffer->state = static_cast<D3D12_RESOURCE_STATES>(afterState);
+
+    try
+    {
+        ArmyNativePendingGpuObjects pending{};
+        pending.fenceValue = fenceValue;
+        pending.defaultBuffer = buffer->resource;
+        context->pendingGpuObjects.push_back(std::move(pending));
+    }
+    catch (...)
+    {
+        if (SUCCEEDED(context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+        return static_cast<int32_t>(E_OUTOFMEMORY);
+    }
+
+    if (context->fence->GetCompletedValue() < fenceValue)
+    {
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
+        if (FAILED(hr)) return static_cast<int32_t>(hr);
+        const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
+        if (waitResult == WAIT_TIMEOUT)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+        if (waitResult != WAIT_OBJECT_0)
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
+    }
+
+    const uint64_t completed = context->fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),
+        context->pendingGpuObjects.end());
+    return 0;
+}
+
 int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeoutMs, uint64_t* completedFenceValue)
 {
     if (!context || !completedFenceValue) return static_cast<int32_t>(E_INVALIDARG);
