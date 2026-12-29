@@ -6,20 +6,39 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Архитектура
 
-- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
+- **Implemented Core services:** safe game-installation inspection and backend preflight. The default registry contains only ARMY Native, which deliberately refuses launch until its loader, CPU, platform services and renderer are complete. No third-party compatibility backend is registered or downloaded.
 
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
-- **Compatibility Backends** — отдельные реализации совместимости. На первом этапе используется адаптер к Vodka Continued.
-- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
+- **Compatibility Backends** — интерфейсный слой для будущих реализаций; сторонние backend-адаптеры удалены из текущей сборки.
+- **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.
+- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
-- **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
+- **ARMY Native** — единственный зарегистрированный backend; статус Planned, запуск закрыт до прохождения тестов совместимости.
 
 ### Guest GPU command stream (first protocol slice)
 
-- **Implemented:** an original, managed guest-command validation layer with bounded command counts and allocation sizes, resource-handle lifetime checks, explicit resource-state transitions, bounded buffer copies, dispatch-dimension checks and render-target validation.
+- **Implemented:** an original, managed guest-command validation layer with bounded command counts, per-buffer and aggregate GPU-memory budgets, a live-resource cap, null-entry rejection, resource-handle lifetime checks, explicit resource-state transitions, bounded buffer copies, dispatch-dimension checks and render-target validation.
 - **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
 - The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
+
+### PE export inspection and guest module linking (experimental)
+
+- **Implemented:** a bounded AMD64 PE32+ export inspector reads named and ordinal exports without loading host DLLs. A mapped-image registrar exposes only executable guest addresses inside a live mapped image; ordinal-only exports are supported and forwarded exports are validated but not followed. `GuestPeModuleLoader` maps the image, registers its exports, binds its imports against already registered guest modules, and owns unload cleanup; failed import resolution rolls back the registration and image. It pins imported guest modules for the lifetime of dependent images, refuses to unload a module while dependents remain, and releases those pins during unload. It does not execute DllMain, TLS callbacks, or module entry points. Smoke tests cover named/ordinal lookup, malformed tables, forwarders, dependency pinning, rollback and unload cleanup.
+- **Not implemented:** forwarded-export resolution, API-set contracts, delay-load imports, module initialization order, TLS callbacks or complete Windows/Xbox loader semantics.
+
+### AMD64 guest CPU execution (experimental foundation)
+
+- **Integrated pipeline:** `GuestPeExecutionPipeline` connects PE mapping, import inspection/binding, Windows x64 thread setup, bounded CPU execution and optional `GuestServiceDispatcher`, then releases the mapped image and guest stack while preserving pre-existing guest allocations. A dispatched service can return through the guest caller's stack and terminate at the thread sentinel. Imported guest modules are reference-pinned for the entire execution and released only after the dependent image is unmapped. The smoke test uses synthetic PE fixtures only.
+
+- **Implemented:** a fail-closed interpreter for a bounded subset of 32/64-bit MOV, stack-relative/SIB/displacement/RIP-relative MOV and LEA, register and bounded memory-operand ADD/SUB/OR/AND/XOR/CMP/TEST, selected immediate arithmetic on registers and memory, PUSH/POP (including immediate pushes), LEAVE, all short/near Jcc conditions, relative and indirect CALL/JMP, indirect PUSH, and RET/RET imm16. 32-bit register writes zero-extend. The run loop stops on the guest return sentinel, first unsupported/faulting instruction, or instruction budget (maximum 1,000,000). Arithmetic memory operands, byte/word operations and most of AMD64 remain unsupported.
+- **Not implemented:** a complete x64 ISA, arbitrary memory-operand ALU encodings, byte/word operations, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
+
+### Guest platform-service dispatch (first ABI slice)
+
+- **Implemented:** `GuestServiceDispatcher` intercepts explicitly registered executable guest entry points, reads Windows x64 integer arguments from RCX/RDX/R8/R9 and the caller stack, invokes an ARMY-owned handler, returns its value in RAX, and restores the guest return address/stack. Without a registered handler, the guest instruction stream continues through the normal fail-closed decoder. `GuestServiceModule` publishes UD2-backed executable stubs as named/ordinal guest exports and keeps them pinned while dependent modules are loaded.
+- **Not implemented:** a complete Windows or Xbox API surface, syscall/interrupt emulation, asynchronous I/O, synchronization primitives, or real GTA VI platform services. The dispatcher is a controlled extension point, not a drop-in Windows kernel.
+
 
 ### AMD PM4 packet framing (experimental parser slice)
 
@@ -36,20 +55,19 @@ Managed-исполнитель D3D12 принимает проверенный �
 
 ### Текущая граница backend
 
-- The host resolves the selected game folder and installs/verifies runtime packages.
-- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
-- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
-- The compatibility backend is not mistaken for the ARMY Native graphics engine.
+- Host проверяет выбранную папку игры и формирует preflight-отчёт; установка стороннего compatibility runtime удалена.
+- Core выбирает зарегистрированный backend. В текущей сборке зарегистрирован только ARMY Native.
+- ARMY Native намеренно отклоняет запуск игры, пока loader, CPU, системные сервисы и renderer не готовы.
+- Host отвечает за окно, настройки, диагностику и жизненный цикл собственных процессов ARMY; сторонний runtime не скачивается, не запускается и не маскируется.
 
 ### Этапы
 
 1. Зафиксировать границы модулей и проверяемые контракты.
-2. Разобрать исходный код и зависимости текущего upstream runtime.
-3. Подключить текущий runtime через backend-адаптер, сохраняя атрибуцию.
-4. Переносить независимые подсистемы только после тестов и проверки лицензий.
-5. Разрабатывать собственные графические и compatibility-модули по отдельности. Первый нативный модуль уже проверяет DXGI-адаптеры и создание D3D12 device; далее нужны ресурсная модель, очереди/командные списки, синхронизация и трансляция шейдеров.
-6. Сравнивать результат с эталонным runtime на одинаковых сборках и сценах.
-7. Переключать пользователей на ARMY Native только после подтверждённой стабильности.
+2. Подтвердить точный формат и архитектуру целевой сборки игры, не включая игровые бинарники в репозиторий.
+3. Развивать собственные guest loader, CPU/ABI и Xbox service layer; неизвестные системные импорты не подменять фиктивным успехом.
+4. Развивать оригинальный GPU pipeline: ресурсы, состояния, очереди, shader translation и presentation.
+5. Подключить input, audio, storage и синхронизацию через тестируемые интерфейсы.
+6. Запускать игру только после сквозных loader/CPU/services/GPU интеграционных тестов. До этого ARMY Native остаётся закрытым для запуска.
 
 ### Правила достоверности
 
@@ -60,7 +78,7 @@ Managed-исполнитель D3D12 принимает проверенный �
 
 ### Лицензии и происхождение
 
-Текущий runtime — отдельный сторонний проект Vodka Continued, распространяемый по GPL-3.0-or-later. ARMY сохраняет указание авторства и лицензии. Любой код, перенесённый из этого проекта, должен сопровождаться соответствующими уведомлениями и выполнением условий GPL. Собственные реализации должны иметь прослеживаемое происхождение и не копировать код без проверки лицензии.
+Сторонний compatibility runtime не включается, не загружается и не запускается текущей сборкой ARMY. Исторические сведения о лицензиях и происхождении ранее рассматривавшихся компонентов сохраняются в LICENSES.txt. Собственные реализации должны иметь прослеживаемое происхождение и не копировать код без проверки лицензии.
 
 ## English
 
@@ -68,14 +86,16 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 
 ### Architecture
 
-- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
+- **Implemented Core services:** safe game-installation inspection and backend preflight. The default registry contains only the non-launchable ARMY Native backend; no third-party runtime adapter is included.
 
 - **ARMY Host** — UI, settings, profiles, diagnostics, process and session management.
 - **ARMY Core** — runtime backend contracts, preflight checks, component management and a shared capability model.
-- **Compatibility Backends** — separate compatibility implementations. The first stage uses an adapter for Vodka Continued.
+- **Compatibility Backends** — extension point for future implementations; no third-party adapter is shipped in the current build.
 - **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
 - **Shader Pipeline** — shader preparation, caching and validation.
-- **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.\n- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
+- **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.
+- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.
+- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
 
 ### Guest GPU command stream (first protocol slice)
 
@@ -98,20 +118,19 @@ The managed D3D12 guest-command executor now consumes a validated translation pl
 
 ### Current backend boundary
 
-- The host resolves the selected game folder and installs/verifies runtime packages.
-- The Core selects a registered backend, performs preflight, and returns a backend-owned executable path, working directory and argument list.
-- The host adds ARMY user/session environment settings and owns the process/session lifecycle.
-- The compatibility backend is not mistaken for the ARMY Native graphics engine.
+- The host inspects the selected game folder and produces a preflight report; third-party compatibility-runtime installation has been removed.
+- Core selects a registered backend. The current build registers ARMY Native only.
+- ARMY Native deliberately refuses game launch until its loader, CPU, platform services and renderer are complete.
+- The host owns the ARMY window, settings, diagnostics and ARMY process lifecycle; no third-party runtime is downloaded, launched or concealed.
 
 ### Stages
 
 1. Define module boundaries and testable contracts.
-2. Audit the current upstream runtime source and dependencies.
-3. Connect the current runtime through a backend adapter while preserving attribution.
-4. Port independent subsystems only after testing and license review.
-5. Develop original graphics and compatibility modules independently. The first native module now probes DXGI adapters and D3D12 device creation; the next work is guest resource-state tracking, guest command translation, swapchain/presentation, texture format conversion and shader translation.
-6. Compare results against the reference runtime using identical builds and scenes.
-7. Switch users to ARMY Native only after stability is demonstrated.
+2. Confirm the exact target game build format and architecture without committing game binaries.
+3. Develop the original guest loader, CPU/ABI and Xbox service layer; never fake success for unknown system imports.
+4. Develop the original GPU pipeline: resources, states, queues, shader translation and presentation.
+5. Integrate input, audio, storage and synchronization behind testable interfaces.
+6. Enable game launch only after end-to-end loader/CPU/services/GPU integration tests pass. Until then, ARMY Native remains non-launchable.
 
 ### Accuracy rules
 
@@ -122,4 +141,4 @@ The managed D3D12 guest-command executor now consumes a validated translation pl
 
 ### Licensing and provenance
 
-The current runtime is the separate third-party project Vodka Continued, distributed under GPL-3.0-or-later. ARMY preserves attribution and license notices. Any code ported from that project must retain the required notices and comply with GPL terms. Original implementations must have traceable provenance and must not copy code without a license review.
+No third-party compatibility runtime is bundled, downloaded, or launched by the current ARMY build. Historical license and provenance notes for previously evaluated components remain in LICENSES.txt. Original implementations must have traceable provenance and must not copy code without a license review.

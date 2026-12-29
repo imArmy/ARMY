@@ -1,13 +1,8 @@
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
-using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Input;
 using System.Management;
@@ -22,14 +17,7 @@ public partial class MainWindow : Window
     private readonly ArmyCore _armyCore = new();
     private readonly string _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ARMY");
     private AppSettings _settings = new();
-    private string _consoleProfile = "series-s";
-    private string _shaderPrepareMode = "balanced";
     private string SettingsFile => Path.Combine(_dataDirectory, "settings.json");
-    private const string RuntimeVersion = "1.1.3";
-    private const string RuntimeZipUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/vodka-continued-win64.zip";
-    private const string RuntimeChecksumsUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/SHA256SUMS.txt";
-    private string RuntimeRoot => Path.Combine(_dataDirectory, "Runtime", "VodkaContinued-" + RuntimeVersion);
-    private static readonly HttpClient RuntimeHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
     private bool _gameWasDetected;
@@ -40,17 +28,16 @@ public partial class MainWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        ShowView("home");
         RefreshPaths();
         RefreshSettingsControls();
         _changingTheme = true;
         ThemeBox.SelectedValue = NormalizeTheme(_settings.Theme);
         _changingTheme = false;
         ApplyTheme(_settings.Theme);
-        SidebarRuntimeText.Text = FindRuntimeFile("vodka-continued-launcher.exe") is null
-            ? "Компоненты запуска ещё не установлены"
-            : "Компоненты запуска готовы";
+        SidebarRuntimeText.Text = "ARMY Native · собственный движок в разработке";
         if (!string.IsNullOrWhiteSpace(_settings.GameDirectory) && Directory.Exists(_settings.GameDirectory))
-            GameStatusText.Text = "Папка игры сохранена. Среда запуска ARMY подключается отдельно.";
+            GameStatusText.Text = "Папка игры сохранена. ARMY Native проверит её формат; запуск появится после реализации движка.";
         WriteLog("ARMY started.");
         _ = RefreshSystemRecommendationsAsync();
     }
@@ -65,13 +52,6 @@ public partial class MainWindow : Window
         {
             var bounds = Forms.Screen.PrimaryScreen?.Bounds;
             var snapshot = await Task.Run(() => ReadSystemSnapshot(bounds?.Width ?? 0, bounds?.Height ?? 0));
-            var recommendedConsole = ((snapshot.VramGb > 0 && snapshot.VramGb <= 8.5) || (snapshot.RamGb > 0 && snapshot.RamGb <= 16))
-                ? "series-s" : "series-x";
-            var recommendedShaderMode = (snapshot.RamGb > 0 && snapshot.RamGb < 16) || (snapshot.VramGb > 0 && snapshot.VramGb < 8)
-                ? "fast"
-                : snapshot.RamGb >= 32 && snapshot.VramGb >= 12 ? "full" : "balanced";
-            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : recommendedConsole;
-            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : recommendedShaderMode;
             RefreshSettingsControls();
             SystemCpuText.Text = snapshot.Cpu;
             SystemGpuText.Text = snapshot.Gpu;
@@ -366,363 +346,20 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
         _settings.GameDirectory = dialog.SelectedPath;
         SaveSettings();
-        GameStatusText.Text = "Папка игры сохранена. ARMY сам установит и откроет игровую среду — выбирать EXE не нужно.";
+        GameStatusText.Text = "Папка игры сохранена. ARMY Native проверит формат файлов; запуск появится после реализации движка.";
         WriteLog("Game directory selected: " + _settings.GameDirectory);
     }
 
-    private string? FindRuntimeFile(string fileName)
+    private void UpdateFirstPersonFovLabel()
     {
-        if (!Directory.Exists(RuntimeRoot)) return null;
-        try { return Directory.EnumerateFiles(RuntimeRoot, fileName, SearchOption.AllDirectories).FirstOrDefault(); }
-        catch { return null; }
+        if (FirstPersonFovText is not null)
+            FirstPersonFovText.Text = ((int)Math.Round(FirstPersonFovSlider.Value)).ToString() + "°";
     }
 
-    private async Task<string> EnsureRuntimeInstalledAsync()
+    private void FirstPersonFovSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        var launcher = FindRuntimeFile("vodka-continued-launcher.exe");
-        var cli = FindRuntimeFile("vodka-continued.exe");
-        if (launcher is not null && cli is not null)
-        {
-            var existingDirectory = Path.GetDirectoryName(cli)!;
-            if (!string.Equals(Path.GetDirectoryName(launcher), existingDirectory, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Файлы среды запуска находятся в разных каталогах. Переустанови игровую среду.");
-            await EnsureRuntimeDependenciesAsync(existingDirectory);
-            return existingDirectory;
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
-        var downloadDirectory = Path.Combine(_dataDirectory, "Downloads");
-        Directory.CreateDirectory(downloadDirectory);
-        var zipPath = Path.Combine(downloadDirectory, "vodka-continued-" + RuntimeVersion + ".zip");
-        var staging = RuntimeRoot + ".staging";
-        if (Directory.Exists(staging)) Directory.Delete(staging, true);
-
-        ShaderStatusText.Text = "Загружаем компоненты запуска…";
-        GameStatusText.Text = "Загрузка игровой среды " + RuntimeVersion + "…";
-        InstallRuntimeButton.IsEnabled = false;
-        PlayButton.IsEnabled = false;
-        try
-        {
-            var checksums = await RuntimeHttp.GetStringAsync(RuntimeChecksumsUrl);
-            var expected = FindExpectedSha256(checksums, "vodka-continued-win64.zip");
-            if (string.IsNullOrWhiteSpace(expected))
-                throw new InvalidDataException("В официальном файле SHA256SUMS.txt не найден хеш архива.");
-
-            using (var response = await RuntimeHttp.GetAsync(RuntimeZipUrl, HttpCompletionOption.ResponseHeadersRead))
-            {
-                response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentLength is long length && (length <= 0 || length > 500L * 1024 * 1024))
-                    throw new InvalidDataException("Неожиданный размер архива игровой среды.");
-                await using var input = await response.Content.ReadAsStreamAsync();
-                await using var output = File.Create(zipPath);
-                await input.CopyToAsync(output);
-            }
-
-            ShaderStatusText.Text = "Проверяем SHA-256 загруженного архива…";
-            await using (var stream = File.OpenRead(zipPath))
-            {
-                var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
-                if (!CryptographicOperations.FixedTimeEquals(
-                    Convert.FromHexString(actual), Convert.FromHexString(expected)))
-                    throw new InvalidDataException("Контрольная сумма архива не совпала. Архив не будет распакован.");
-            }
-
-            ShaderStatusText.Text = "Устанавливаем компоненты запуска…";
-            Directory.CreateDirectory(staging);
-            ZipFile.ExtractToDirectory(zipPath, staging, true);
-            var extractedLauncher = Directory.EnumerateFiles(staging, "vodka-continued-launcher.exe", SearchOption.AllDirectories).FirstOrDefault();
-            var extractedCli = Directory.EnumerateFiles(staging, "vodka-continued.exe", SearchOption.AllDirectories).FirstOrDefault();
-            if (extractedLauncher is null || extractedCli is null)
-                throw new InvalidDataException("В архиве отсутствуют ожидаемые файлы игровой среды.");
-
-            if (Directory.Exists(RuntimeRoot)) Directory.Delete(RuntimeRoot, true);
-            Directory.Move(staging, RuntimeRoot);
-            File.Delete(zipPath);
-            var installedLauncher = FindRuntimeFile("vodka-continued-launcher.exe");
-            if (installedLauncher is null) throw new FileNotFoundException("Не найден установленный лаунчер среды.");
-            var installedDirectory = Path.GetDirectoryName(installedLauncher)!;
-            await EnsureRuntimeDependenciesAsync(installedDirectory);
-            _settings.RuntimeDirectory = installedDirectory;
-            SaveSettings();
-            SidebarRuntimeText.Text = "Компоненты запуска установлены";
-            WriteLog("Installed verified runtime " + RuntimeVersion + " from official release.");
-            return Path.GetDirectoryName(installedLauncher)!;
-        }
-        catch
-        {
-            if (Directory.Exists(staging)) Directory.Delete(staging, true);
-            throw;
-        }
-        finally
-        {
-            InstallRuntimeButton.IsEnabled = true;
-            PlayButton.IsEnabled = true;
-        }
-    }
-
-    private async Task EnsureRuntimeDependenciesAsync(string runtimeDirectory)
-    {
-        // D3D12 and DLSS are the core graphics dependencies. Other upscalers,
-        // frame-generation helpers and input libraries are optional: their
-        // download must never make the whole runtime unusable.
-        const string d3d12Sha256 = "70A6D47D335B4A15180544C01A35B84474522A369DC582D85FE057313A3AEAA0";
-        const string dlssSha256 = "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E";
-        var d3d12Path = Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll");
-        var dlssPath = Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll");
-        var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
-        var optionalAttemptMarker = Path.Combine(runtimeDirectory, ".army-optional-runtimes-attempted");
-
-        var d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
-        var dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
-        var shaderFiles = GetShaderFiles(runtimeDirectory);
-        var shadersReady = shaderFiles.Length > 0;
-        var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
-
-        if (!d3d12Ready || !dlssReady)
-        {
-            if (!File.Exists(script))
-                throw new FileNotFoundException("В пакете среды отсутствует официальный скрипт установки графических компонентов.", script);
-
-            ShaderStatusText.Text = "Устанавливаем основные графические компоненты (DirectX 12 и DLSS)…";
-            GameStatusText.Text = "Проверяем и устанавливаем обязательные графические библиотеки…";
-            await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { "D3D12", "DLSS" });
-        }
-
-        // Shaders are bundled in the checksum-verified runtime archive. They
-        // are not a separate component accepted by get-runtimes.ps1.
-        if (!shadersReady)
-            throw new InvalidDataException("В архиве среды отсутствуют файлы заменённых шейдеров (shaders\\replace). Переустанови архив runtime.");
-
-        d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
-        dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
-        if (!d3d12Ready || !dlssReady)
-        {
-            var failed = new List<string>();
-            if (!d3d12Ready) failed.Add("Direct3D 12 (D3D12Core.dll: SHA-256 не совпал)");
-            if (!dlssReady) failed.Add("DLSS (nvngx_dlss.dll: SHA-256 не совпал)");
-            throw new InvalidDataException("Не удалось проверить обязательные графические компоненты: " + string.Join(", ", failed));
-        }
-
-        var optionalComponents = GraphicsComponentCatalog.Optional
-            .Select(component => (
-                Name: component.DisplayName,
-                InstallerName: component.Id switch
-                {
-                    "mfg" => "MFG",
-                    "streamline" => "Streamline",
-                    "fsr" => "FSR",
-                    "xess" => "XeSS",
-                    "sdl3" => "SDL3",
-                    _ => component.Id
-                },
-                Path: Path.Combine(runtimeDirectory, component.RelativePath)))
-            .ToArray();
-
-        var optionalWarnings = new List<string>();
-        if (!File.Exists(optionalAttemptMarker) && File.Exists(script))
-        {
-            foreach (var component in optionalComponents)
-            {
-                if (File.Exists(component.Path)) continue;
-                try
-                {
-                    ShaderStatusText.Text = "Устанавливаем дополнительный компонент: " + component.Name + "…";
-                    await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { component.InstallerName });
-                }
-                catch (Exception ex)
-                {
-                    optionalWarnings.Add(component.Name);
-                    WriteLog("Optional graphics component " + component.Name + " was not installed: " + ex);
-                }
-            }
-            File.WriteAllText(optionalAttemptMarker, DateTimeOffset.UtcNow.ToString("O"));
-        }
-
-        var missingOptional = optionalComponents
-            .Where(component => !File.Exists(component.Path))
-            .Select(component => component.Name)
-            .ToArray();
-
-        File.WriteAllText(runtimeMarker, "Verified core: Direct3D 12 and DLSS. Optional components are reported separately.");
-        SidebarRuntimeText.Text = missingOptional.Length == 0
-            ? "Графические компоненты проверены"
-            : "Основная графика готова · дополнительные модули частично отсутствуют";
-        ShaderStatusText.Text = missingOptional.Length == 0
-            ? $"Проверено: DirectX 12, DLSS и шейдеры ({shaderFiles.Length} файлов)."
-            : "Основные компоненты готовы. Дополнительные модули не установлены: " + string.Join(", ", missingOptional) +
-              ". Основной запуск не блокируется.";
-        WriteLog("Graphics core verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders (" +
-            shaderFiles.Length + " files). Optional components missing: " +
-            (missingOptional.Length == 0 ? "none" : string.Join(", ", missingOptional)) +
-            (optionalWarnings.Count == 0 ? string.Empty : ". Installer warnings: " + string.Join(", ", optionalWarnings)));
-    }
-
-    private static string[] GetShaderFiles(string runtimeDirectory)
-    {
-        var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        return shaderDirectory is null
-            ? Array.Empty<string>()
-            : Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).ToArray();
-    }
-
-    private async Task RunRuntimeComponentInstallerAsync(string script, string runtimeDirectory, IReadOnlyCollection<string> components)
-    {
-        static string QuotePowerShell(string value) => "'" + value.Replace("'", "''") + "'";
-        var componentList = "@(" + string.Join(",", components.Select(component => QuotePowerShell(component))) + ")";
-        var command = "& " + QuotePowerShell(script) + " -Components " + componentList +
-            " -Destination " + QuotePowerShell(runtimeDirectory);
-        var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
-        var startInfo = new ProcessStartInfo("powershell.exe")
-        {
-            WorkingDirectory = runtimeDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("-NoProfile");
-        startInfo.ArgumentList.Add("-NonInteractive");
-        startInfo.ArgumentList.Add("-ExecutionPolicy");
-        startInfo.ArgumentList.Add("Bypass");
-        startInfo.ArgumentList.Add("-EncodedCommand");
-        startInfo.ArgumentList.Add(encodedCommand);
-
-        using var process = new Process { StartInfo = startInfo };
-        if (!process.Start())
-            throw new InvalidOperationException("Не удалось запустить официальный установщик графических компонентов.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync();
-        var stderrTask = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
-        WriteLog("Runtime component installer [" + string.Join(", ", components) + "] output:" +
-            Environment.NewLine + stdout + Environment.NewLine + stderr);
-        if (process.ExitCode != 0)
-        {
-            var details = (stderr + Environment.NewLine + stdout).Trim();
-            if (details.Length > 6000) details = details[^6000..];
-            throw new InvalidOperationException("Установщик компонентов " + string.Join(", ", components) +
-                " завершился с кодом " + process.ExitCode + "." +
-                (string.IsNullOrWhiteSpace(details) ? string.Empty : Environment.NewLine + details));
-        }
-    }
-
-    private static async Task<bool> HasExpectedSha256Async(string path, string expectedSha256)
-    {
-        if (!File.Exists(path)) return false;
-        await using var stream = File.OpenRead(path);
-        var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
-        return CryptographicOperations.FixedTimeEquals(
-            Convert.FromHexString(actual), Convert.FromHexString(expectedSha256));
-    }
-
-    private static string? GetShaderReplacementDirectory(string runtimeDirectory)
-    {
-        var candidates = new[]
-        {
-            Path.Combine(runtimeDirectory, "shaders", "replace"),
-            Path.Combine(runtimeDirectory, "shader-replace")
-        };
-        return candidates.FirstOrDefault(path => Directory.Exists(path));
-    }
-
-    // Resolve a known game entry point without requiring one hard-coded filename.
-    // Never launch an arbitrary helper/updater executable found in the selected folder.
-    private static string? ResolveRuntimeGameExecutable(string selectedDirectory) =>
-        GameInstallationInspector.FindExecutable(selectedDirectory);
-
-    private void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
-    {
-        // Only pass switches documented by the installed runtime.
-        // Graphics libraries are discovered from their standard runtime folders;
-        // unsupported path, resolution and frame-rate environment variables are omitted.
-        if (!_settings.AliasShare) startInfo.Environment["LARP_ALIAS_SHARE"] = "0";
-        if (!_settings.TrimEmptyPages) startInfo.Environment["LARP_TRIM_EMPTY_PAGES"] = "0";
-        if (_settings.LogHitchDetail) startInfo.Environment["LARP_LOG_HITCH_DETAIL"] = "1";
-        if (_settings.LogThreadCpu) startInfo.Environment["LARP_LOG_THREAD_CPU"] = "1";
-        if (_settings.ComputeRun > 0) startInfo.Environment["LARP_COMPUTE_RUN"] = _settings.ComputeRun.ToString();
-        foreach (var pair in _settings.CustomEnvironment)
-            startInfo.Environment[pair.Key] = pair.Value;
-
-        // Vodka/LARP reads this documented data-root override. Each ARMY profile
-        // therefore has its own 7952987A/saves and storage directories.
-        var profileData = GetActiveProfileDataDirectory();
-        Directory.CreateDirectory(profileData);
-        startInfo.Environment["LARP_DATA_DIR"] = profileData;
-    }
-
-    private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
-    {
-        // Keep this runtime installation self-contained so its config and cache
-        // stay under ARMY rather than changing another VODKA installation.
-        var portableMarker = Path.Combine(runtimeDirectory, "vodka-portable.txt");
-        if (!File.Exists(portableMarker)) File.WriteAllText(portableMarker, string.Empty);
-
-        var configPath = Path.Combine(runtimeDirectory, "launcher-config.json");
-        JsonObject config;
-        if (File.Exists(configPath))
-        {
-            try { config = JsonNode.Parse(File.ReadAllText(configPath)) as JsonObject ?? new JsonObject(); }
-            catch
-            {
-                var backup = configPath + ".backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                File.Copy(configPath, backup, true);
-                config = new JsonObject();
-            }
-        }
-        else config = new JsonObject();
-
-        var paths = config["paths"] as JsonObject;
-        if (paths is null)
-        {
-            paths = new JsonObject();
-            config["paths"] = paths;
-        }
-        var normalized = Path.GetFullPath(gameDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!string.Equals(paths["gameDir"]?.ToString(), normalized, StringComparison.OrdinalIgnoreCase))
-        {
-            paths["gameDir"] = normalized;
-            File.WriteAllText(configPath, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            WriteLog("Configured runtime game directory: " + normalized);
-        }
-    }
-
-    private static string FindExpectedSha256(string checksums, string fileName)
-    {
-        foreach (var line in checksums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var match = Regex.Match(line, @"^\s*([0-9a-fA-F]{64})\s+\*?" + Regex.Escape(fileName) + @"\s*$");
-            if (match.Success) return match.Groups[1].Value.ToLowerInvariant();
-        }
-        return string.Empty;
-    }
-
-    private async void InstallRuntime_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            // A manual install request is also the user's retry action for optional
-            // graphics components that may have failed because of a temporary network issue.
-            var installedCli = FindRuntimeFile("vodka-continued.exe");
-            if (installedCli is not null)
-            {
-                var optionalAttemptMarker = Path.Combine(Path.GetDirectoryName(installedCli)!, ".army-optional-runtimes-attempted");
-                if (File.Exists(optionalAttemptMarker)) File.Delete(optionalAttemptMarker);
-            }
-            var folder = await EnsureRuntimeInstalledAsync();
-            GameStatusText.Text = "Компоненты запуска ARMY установлены и готовы.";
-            ShaderStatusText.Text = "Можно подготовить шейдеры или запускать игру прямо из ARMY.";
-            StatusText.Text = "Игровая среда проверена по SHA-256.";
-            WriteLog("Runtime install/check completed: " + folder);
-        }
-        catch (Exception ex)
-        {
-            GameStatusText.Text = "Не удалось установить компоненты запуска.";
-            ShaderStatusText.Text = ex.Message;
-            MessageBox.Show("Не удалось установить компоненты запуска. Проверь подключение к интернету и попробуй ещё раз.\n\n" + ex.Message,
-                "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Runtime install failed: " + ex);
-        }
+        if (FirstPersonFovText is not null)
+            FirstPersonFovText.Text = ((int)Math.Round(e.NewValue)).ToString() + "°";
     }
 
     private async void Play_Click(object sender, RoutedEventArgs e)
@@ -732,61 +369,53 @@ public partial class MainWindow : Window
             MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+
         try
         {
+            GameStatusText.Text = "Проверяем формат игровой сборки…";
+            var xboxLayout = await Task.Run(() => new XboxPackageLayoutInspector().Inspect(_settings.GameDirectory));
+            if (xboxLayout.LooksLikeXboxGdkPackage)
+            {
+                var markers = new List<string>();
+                if (xboxLayout.HasGameOsXvd) markers.Add("gameos.xvd");
+                if (xboxLayout.HasMicrosoftGameConfig) markers.Add("MicrosoftGame.Config");
+                if (xboxLayout.HasAppxManifest) markers.Add("AppxManifest");
+                var summary = "Обнаружена структура Xbox/GDK: " + string.Join(", ", markers) + ".";
+                GameStatusText.Text = "Xbox/GDK распознан · Native-загрузчик ещё разрабатывается.";
+                GameSessionStatusText.Text = "Запуск не выполняется: XVD/console ABI пока не реализованы.";
+                WriteLog(summary);
+                foreach (var warning in xboxLayout.Warnings) WriteLog("Xbox package: " + warning);
+                MessageBox.Show(
+                    summary + Environment.NewLine + Environment.NewLine +
+                    "ARMY Native пока не умеет монтировать gameos.xvd, реализовывать Xbox kernel services и выполнять полный игровой код. " +
+                    "Сторонняя среда совместимости автоматически не загружается.",
+                    "ARMY Native", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
             var installation = _armyCore.InspectInstallation(_settings.GameDirectory);
             if (!installation.IsValid || installation.ExecutablePath is null)
                 throw new InvalidDataException(string.Join(Environment.NewLine, installation.Errors));
-            var gameExe = installation.ExecutablePath;
-            if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
-                throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
 
-            GameStatusText.Text = "Проверяем игровые файлы…";
-            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, Path.GetDirectoryName(gameExe)!);
-            var launchPlan = _armyCore.CreateLaunchPlan(
-                _settings.GameDirectory,
-                _consoleProfile,
-                runtimeDirectory);
-            var startInfo = new ProcessStartInfo(launchPlan.RuntimeExecutable)
-            {
-                WorkingDirectory = launchPlan.WorkingDirectory,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            foreach (var argument in launchPlan.Arguments)
-                startInfo.ArgumentList.Add(argument);
-            if (_settings.StreamBudgetMb > 0)
-            {
-                startInfo.ArgumentList.Add("--stream-budget");
-                startInfo.ArgumentList.Add(_settings.StreamBudgetMb.ToString());
-            }
-            if (_settings.CardBudgetMb > 0)
-            {
-                startInfo.ArgumentList.Add("--card-budget");
-                startInfo.ArgumentList.Add(_settings.CardBudgetMb.ToString());
-            }
-            using var runtimeProcess = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Среда запуска не создала процесс.");
-            _launchedGameProcessName = Path.GetFileNameWithoutExtension(gameExe);
-            _trackedGameProcessIds.Clear();
-            _gameWasDetected = false;
-            ExitGameButton.IsEnabled = false;
-            GameSessionStatusText.Text = "Ожидаем запуск игрового процесса…";
-            StartGameWatch();
-            WindowState = WindowState.Minimized;
-            GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
-            ShaderStatusText.Text = "Во время игры среда будет дополнительно собирать шейдеры, которые понадобятся впервые.";
-            WriteLog("Game launch planned by ARMY Core through " + launchPlan.Backend.DisplayName +
-                ": " + launchPlan.RuntimeExecutable + " " + string.Join(" ", launchPlan.Arguments));
+            var pe = new GuestExecutableInspector().Inspect(installation.ExecutablePath);
+            if (!pe.IsRecognized || pe.Machine != "AMD64" || pe.Format != "PE32+")
+                throw new InvalidDataException("Найденный EXE не является поддерживаемым AMD64 PE32+ образом.");
+
+            GameStatusText.Text = "ARMY Native: проверка EXE завершена.";
+            GameSessionStatusText.Text = "Нативный запуск пока закрыт: нет полного AMD64 CPU и системных служб.";
+            WriteLog("PE metadata inspected: " + installation.ExecutablePath);
+            MessageBox.Show(
+                "ARMY проверил EXE, но текущий интерпретатор поддерживает только ограниченный набор инструкций. " +
+                "Полноценный Windows/Xbox ABI, системные службы и графический движок игры ещё не готовы. " +
+                "Автоматический запуск через сторонние среды отключён.",
+                "ARMY Native · разработка", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            GameStatusText.Text = "Не удалось запустить игру.";
-            MessageBox.Show("Ошибка запуска: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Runtime launch failed: " + ex);
+            GameStatusText.Text = "Не удалось проверить игровую сборку.";
+            GameSessionStatusText.Text = "Запуск остановлен до завершения проверки.";
+            MessageBox.Show("Ошибка проверки: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
+            WriteLog("Native launch preflight failed: " + ex);
         }
     }
 
@@ -796,30 +425,68 @@ public partial class MainWindow : Window
         _gameWatchTimer?.Stop();
         _gameWatchTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(2)
+            Interval = TimeSpan.FromSeconds(1)
         };
         _gameWatchTimer.Tick += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
-            var processes = Process.GetProcessesByName(_launchedGameProcessName);
+
+            // Keep the runtime PID and discover its child process tree. Some
+            // launchers hand the game off to a child process and then exit.
             try
             {
-                foreach (var process in processes)
+                var parentByProcessId = new Dictionary<int, int>();
+                using (var searcher = new ManagementObjectSearcher(
+                    "SELECT ProcessId, ParentProcessId FROM Win32_Process"))
+                using (var results = searcher.Get())
                 {
-                    using (process)
+                    foreach (ManagementObject item in results)
                     {
                         try
                         {
-                            if (!process.HasExited) _trackedGameProcessIds.Add(process.Id);
+                            var pid = Convert.ToInt32(item["ProcessId"]);
+                            var parent = Convert.ToInt32(item["ParentProcessId"]);
+                            parentByProcessId[pid] = parent;
                         }
-                        catch (InvalidOperationException) { }
+                        catch { }
                     }
                 }
+
+                var known = new HashSet<int>(_trackedGameProcessIds);
+                var changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    foreach (var pair in parentByProcessId)
+                    {
+                        if (known.Contains(pair.Value) && known.Add(pair.Key))
+                            changed = true;
+                    }
+                }
+                foreach (var pid in known) _trackedGameProcessIds.Add(pid);
             }
-            finally
+            catch (Exception ex)
             {
-                // Every Process handle is disposed above, including processes that exit during enumeration.
+                WriteLog("Could not inspect runtime process tree: " + ex.Message);
             }
+
+            var gameFound = false;
+            foreach (var process in Process.GetProcessesByName(_launchedGameProcessName))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (!process.HasExited)
+                        {
+                            _trackedGameProcessIds.Add(process.Id);
+                            gameFound = true;
+                        }
+                    }
+                    catch (InvalidOperationException) { }
+                }
+            }
+            if (gameFound) _gameWasDetected = true;
 
             foreach (var processId in _trackedGameProcessIds.ToArray())
             {
@@ -830,45 +497,54 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException) { _trackedGameProcessIds.Remove(processId); }
                 catch (InvalidOperationException) { _trackedGameProcessIds.Remove(processId); }
-                catch (Exception ex)
-                {
-                    WriteLog("Could not inspect tracked game process " + processId + ": " + ex.Message);
-                    _trackedGameProcessIds.Remove(processId);
-                }
+                catch (System.ComponentModel.Win32Exception) { _trackedGameProcessIds.Remove(processId); }
             }
 
             if (_trackedGameProcessIds.Count > 0)
             {
-                _gameWasDetected = true;
                 ExitGameButton.IsEnabled = true;
-                GameSessionStatusText.Text = "Игра запущена · " + _launchedGameProcessName;
+                GameSessionStatusText.Text = _gameWasDetected
+                    ? "Игра запущена · " + _launchedGameProcessName
+                    : "Среда запуска активна · ожидаем игровой процесс…";
                 return;
             }
+
+            _gameWatchTimer?.Stop();
+            _launchedGameProcessName = null;
+            _trackedGameProcessIds.Clear();
+            ExitGameButton.IsEnabled = false;
             if (_gameWasDetected)
             {
-                _gameWatchTimer?.Stop();
-                _launchedGameProcessName = null;
-                _trackedGameProcessIds.Clear();
-                ExitGameButton.IsEnabled = false;
                 GameSessionStatusText.Text = "Игровая сессия завершена.";
                 GameStatusText.Text = "Игра закрыта. ARMY готов к следующему запуску.";
-                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-                Activate();
             }
             else
             {
-                GameSessionStatusText.Text = "Ожидаем появления процесса игры…";
+                GameSessionStatusText.Text = "Процесс запуска завершился до появления игры.";
+                GameStatusText.Text = "Игра не запустилась или игровой процесс сразу завершился.";
             }
+            _gameWasDetected = false;
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Show();
+            Activate();
         };
         _gameWatchTimer.Start();
     }
 
     private void ExitGame_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
-        var answer = MessageBox.Show("Завершить игровой процесс? Несохранённый прогресс может быть потерян.",
-            "ARMY · Завершение игры", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (_trackedGameProcessIds.Count == 0)
+        {
+            ExitGameButton.IsEnabled = false;
+            GameSessionStatusText.Text = "Активная игровая сессия не найдена.";
+            return;
+        }
+
+        var answer = MessageBox.Show(
+            "Закрыть игру и связанные с ней процессы? Несохранённый прогресс может быть потерян.",
+            "ARMY · Закрыть игру", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
+
         var stopped = 0;
         foreach (var processId in _trackedGameProcessIds.ToArray())
         {
@@ -877,15 +553,26 @@ public partial class MainWindow : Window
                 using var process = Process.GetProcessById(processId);
                 if (!process.HasExited)
                 {
-                    process.Kill(true);
+                    process.Kill(entireProcessTree: true);
                     stopped++;
                 }
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
-            catch (Exception ex) { WriteLog("Could not stop tracked game process " + processId + ": " + ex.Message); }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                WriteLog("Could not close process " + processId + ": " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                WriteLog("Could not close tracked process " + processId + ": " + ex.Message);
+            }
         }
-        GameSessionStatusText.Text = stopped > 0 ? "Команда завершения отправлена обнаруженному процессу игры." : "Обнаруженный игровой процесс уже завершён.";
+
+        GameSessionStatusText.Text = stopped > 0
+            ? "Отправлена команда закрытия игры. Проверяем завершение процессов…"
+            : "Процессы уже завершаются.";
+        ExitGameButton.IsEnabled = false;
         _gameWatchTimer?.Start();
     }
 
@@ -894,99 +581,6 @@ public partial class MainWindow : Window
         WindowState = WindowState.Normal;
         Show();
         Activate();
-    }
-
-    private async void PrepareShaders_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(_settings.GameDirectory) || !Directory.Exists(_settings.GameDirectory))
-        {
-            MessageBox.Show("Сначала выбери папку игры.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        try
-        {
-            var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
-            if (gameExe is null)
-                throw new FileNotFoundException("Не найден поддерживаемый файл запуска игры. Для подготовки шейдеров нужна распакованная совместимая сборка, а не только архивы или отдельные ресурсы.");
-            var gameDirectory = Path.GetDirectoryName(gameExe)!;
-            var runtimeDirectory = await EnsureRuntimeInstalledAsync();
-            ConfigureRuntimeGamePath(runtimeDirectory, gameDirectory);
-            var cli = Path.Combine(runtimeDirectory, "vodka-continued.exe");
-            if (!File.Exists(cli)) throw new FileNotFoundException("Компонент подготовки шейдеров не найден.", cli);
-
-            ShaderStatusText.Text = "Подготавливаем шейдеры в режиме " + _shaderPrepareMode.ToUpperInvariant() + ". Это может занять время…";
-            StatusText.Text = "Идёт предварительная подготовка шейдеров…";
-            var startInfo = new ProcessStartInfo(cli)
-            {
-                WorkingDirectory = runtimeDirectory,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
-            startInfo.ArgumentList.Add("prepare-shaders");
-            startInfo.ArgumentList.Add(gameDirectory);
-            startInfo.ArgumentList.Add("--console");
-            startInfo.ArgumentList.Add(_consoleProfile);
-            startInfo.ArgumentList.Add("--prepare-mode");
-            startInfo.ArgumentList.Add(_shaderPrepareMode);
-
-            using var process = new Process { StartInfo = startInfo };
-            if (!process.Start()) throw new InvalidOperationException("Не удалось запустить подготовку шейдеров.");
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException("Подготовка шейдеров завершилась с кодом " + process.ExitCode + ".\n" + stderr + "\n" + stdout);
-
-            ShaderStatusText.Text = "Предварительная подготовка завершена (" + _shaderPrepareMode.ToUpperInvariant() + "). При первом запуске и во время игры среда дополнительно соберёт шейдеры, которые потребуются динамически.";
-            StatusText.Text = "Шейдеры предварительно подготовлены.";
-            WriteLog("Shader preparation completed successfully (" + _shaderPrepareMode + "). " + stdout);
-            MessageBox.Show("Предварительная подготовка шейдеров завершена. Оставшиеся шейдеры будут собираться по мере необходимости во время игры.",
-                "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            ShaderStatusText.Text = "Не удалось подготовить шейдеры: " + ex.Message;
-            StatusText.Text = "Подготовка шейдеров не завершена.";
-            MessageBox.Show("Не удалось подготовить шейдеры.\n\n" + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Error);
-            WriteLog("Shader preparation failed: " + ex);
-        }
-    }
-
-    private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || button.Tag is null) return;
-        switch (button.Tag.ToString())
-        {
-            case "4":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 1;
-                MemoryPresetStatusText.Text = "4 GB · экспериментальный минимум. Ниже официального требования runtime (8 GB VRAM); запуск и стабильность не гарантируются.";
-                break;
-            case "6":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 1;
-                MemoryPresetStatusText.Text = "6 GB · экспериментальный низкий профиль. Ниже официального требования runtime (8 GB VRAM); возможны ошибки нехватки памяти.";
-                break;
-            case "8":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 2;
-                MemoryPresetStatusText.Text = "8 GB · стартовый профиль для минимально поддерживаемого класса GPU. Фактический FPS зависит от модели карты, CPU и сборки игры.";
-                break;
-            case "12":
-                ConsoleProfileBox.SelectedIndex = 2;
-                ShaderModeBox.SelectedIndex = 3;
-                MemoryPresetStatusText.Text = "12+ GB · профиль повышенного качества. Полную подготовку выбирай при достаточном запасе системной памяти.";
-                break;
-            default:
-                return;
-        }
-        StatusText.Text = "Профиль выбран. Сохрани настройки, чтобы применить его при следующем запуске.";
-        WriteLog("VRAM preset selected: " + button.Tag);
     }
 
     private static string NormalizeTheme(string? theme) =>
@@ -1048,60 +642,35 @@ public partial class MainWindow : Window
 
     private void RefreshSettingsControls()
     {
-        if (ConsoleProfileBox is null) return;
-        ConsoleProfileBox.SelectedIndex = _settings.ConsoleProfile switch { "series-s" => 1, "series-x" => 2, _ => 0 };
-        ShaderModeBox.SelectedIndex = _settings.ShaderPrepareMode switch { "fast" => 1, "balanced" => 2, "full" => 3, _ => 0 };
-        StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
-        CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
-        ComputeRunBox.Text = _settings.ComputeRun.ToString();
-        CustomEnvironmentBox.Text = string.Join(Environment.NewLine, _settings.CustomEnvironment.Select(pair => pair.Key + "=" + pair.Value));
-        AliasShareCheck.IsChecked = _settings.AliasShare;
-        TrimPagesCheck.IsChecked = _settings.TrimEmptyPages;
-        HitchLogCheck.IsChecked = _settings.LogHitchDetail;
-        ThreadCpuCheck.IsChecked = _settings.LogThreadCpu;
+        FirstPersonModeBox.SelectedIndex = _settings.FirstPersonMode switch { "third-person" or "off" => 1, "first-person" or "on" => 2, _ => 0 };
+        FirstPersonFovSlider.Value = Math.Clamp(_settings.FirstPersonFov, 70, 120);
+        UpdateFirstPersonFovLabel();
     }
 
     private void SaveAdvancedSettings_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            _settings.ConsoleProfile = ConsoleProfileBox.SelectedIndex switch { 1 => "series-s", 2 => "series-x", _ => "auto" };
-            _settings.ShaderPrepareMode = ShaderModeBox.SelectedIndex switch { 1 => "fast", 2 => "balanced", 3 => "full", _ => "auto" };
-            _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
-            _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
-            _settings.ComputeRun = ParseBoundedInt(ComputeRunBox.Text, 0, 256, "интервал Compute");
-            _settings.AliasShare = AliasShareCheck.IsChecked == true;
-            _settings.TrimEmptyPages = TrimPagesCheck.IsChecked == true;
-            _settings.LogHitchDetail = HitchLogCheck.IsChecked == true;
-            _settings.LogThreadCpu = ThreadCpuCheck.IsChecked == true;
-            var customEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in CustomEnvironmentBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            _settings.FirstPersonMode = FirstPersonModeBox.SelectedIndex switch
             {
-                var separator = line.IndexOf('=');
-                if (separator <= 0) throw new InvalidDataException("Переменные среды указываются в формате LARP_NAME=значение.");
-                var key = line[..separator].Trim();
-                var value = line[(separator + 1)..].Trim();
-                if (!Regex.IsMatch(key, @"^LARP_[A-Z0-9_]+$", RegexOptions.IgnoreCase) || value.Length > 512)
-                    throw new InvalidDataException("Разрешены только переменные LARP_* и значения до 512 символов.");
-                customEnvironment[key] = value;
-            }
-            _settings.CustomEnvironment = customEnvironment;
-            SaveSettings();
-            _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : _consoleProfile;
-            _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : _shaderPrepareMode;
-            StatusText.Text = "Расширенные настройки сохранены.";
-            WriteLog("Advanced runtime settings saved.");
-            MessageBox.Show("Настройки сохранены. Они будут применены при следующем запуске или подготовке шейдеров.", "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex) { MessageBox.Show("Проверь значения настроек: " + ex.Message, "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    }
+                1 => "third-person",
+                2 => "first-person",
+                _ => "default"
+            };
+            _settings.FirstPersonFov = (int)Math.Round(FirstPersonFovSlider.Value);
 
-    private static int ParseBoundedInt(string? value, int min, int max, string label)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return 0;
-        if (!int.TryParse(value, out var parsed) || parsed < min || parsed > max)
-            throw new ArgumentOutOfRangeException(label, $"Укажи число от {min} до {max}.");
-        return parsed;
+            SaveSettings();
+            StatusText.Text = "Настройки камеры ARMY сохранены.";
+            WriteLog("Native camera preferences saved.");
+            MessageBox.Show(
+                "Настройки камеры сохранены в ARMY. Они пока не управляют камерой внутри игры.",
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось сохранить настройки: " + ex.Message,
+                "ARMY", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void SelectSaves_Click(object sender, RoutedEventArgs e)
@@ -1121,7 +690,7 @@ public partial class MainWindow : Window
         _settings.ActiveSaveProfile = selected;
         Directory.CreateDirectory(GetActiveProfileSavesDirectory());
         SaveSettings();
-        SaveProfileStatusText.Text = "Активен профиль «" + selected + "». Он будет подключён при следующем запуске игры.";
+        SaveProfileStatusText.Text = "Профиль «" + selected + "» выбран и хранится в ARMY. Автоподключение к игре появится после реализации нативного запуска.";
         WriteLog("Active save profile selected: " + selected);
     }
 
@@ -1171,7 +740,7 @@ public partial class MainWindow : Window
 
     private bool IsGameRunning()
     {
-        var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : ResolveRuntimeGameExecutable(_settings.GameDirectory);
+        var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : GameInstallationInspector.FindExecutable(_settings.GameDirectory);
         return gameExe is not null && IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe));
     }
 
@@ -1269,6 +838,21 @@ public partial class MainWindow : Window
         HomeView.Visibility = view == "home" ? Visibility.Visible : Visibility.Collapsed;
         SavesView.Visibility = view == "saves" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        // Keep the sidebar highlight synchronized with the visible page.
+        SetNavigationSelection(HomeNavButton, view == "home");
+        SetNavigationSelection(SavesNavButton, view == "saves");
+        SetNavigationSelection(SettingsNavButton, view == "settings");
+    }
+
+    private void SetNavigationSelection(System.Windows.Controls.Button button, bool selected)
+    {
+        button.Background = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentSoft")
+            : System.Windows.Media.Brushes.Transparent;
+        button.BorderBrush = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentBorder")
+            : System.Windows.Media.Brushes.Transparent;
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowView("home");
     private void Saves_Click(object sender, RoutedEventArgs e) => ShowView("saves");
@@ -1289,17 +873,8 @@ public partial class MainWindow : Window
         public string? GameExecutable { get; set; }
         public string? SaveDirectory { get; set; }
         public string ActiveSaveProfile { get; set; } = "Основное";
-        public string? RuntimeDirectory { get; set; }
         public string Theme { get; set; } = "Violet Night";
-        public string ConsoleProfile { get; set; } = "auto";
-        public string ShaderPrepareMode { get; set; } = "auto";
-        public int StreamBudgetMb { get; set; }
-        public int CardBudgetMb { get; set; }
-        public int ComputeRun { get; set; }
-        public bool AliasShare { get; set; } = true;
-        public bool TrimEmptyPages { get; set; } = true;
-        public bool LogHitchDetail { get; set; }
-        public bool LogThreadCpu { get; set; }
-        public Dictionary<string, string> CustomEnvironment { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string FirstPersonMode { get; set; } = "default";
+        public int FirstPersonFov { get; set; } = 100;
     }
 }

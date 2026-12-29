@@ -2,18 +2,28 @@ name: Build ARMY for Windows # Builds ARMY launcher and Engine foundation
 
 on:
   push:
-    branches: [ main, 'engine/**', 'development/**' ]
+    branches: [ main, 'engine/**', 'development/**', 'fix/**', 'integration/**' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: army-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    if: ${{ !startsWith(github.ref, 'refs/heads/integration/') }}
+    name: Verify ARMY Native GPU prototype
     runs-on: windows-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
+        with:
+          submodules: recursive
       - name: Install .NET 8
         uses: actions/setup-dotnet@v6
         with:
@@ -48,7 +58,81 @@ jobs:
       - name: Upload ARMY portable package
         uses: actions/upload-artifact@v6
         with:
-          name: ARMY-Windows-x64
+          name: ARMY-Native-Prototype-Windows-x64
           path: distribution/
+          if-no-files-found: error
+          retention-days: 14
+
+  army-runtime:
+    name: Build complete ARMY launcher, runtime and renderer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout ARMY with pinned runtime source
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+      - name: Install ImageMagick for ARMY icon
+        shell: pwsh
+        run: |
+          if (-not (Get-Command magick -ErrorAction SilentlyContinue)) {
+            choco install imagemagick --yes --no-progress
+          }
+          magick -version
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Apply ARMY branding
+        shell: pwsh
+        run: ./scripts/brand-army.ps1
+      - name: Build complete runtime, launcher, native renderer and portable package
+        working-directory: vendor/vodka-continued
+        shell: pwsh
+        run: ./scripts/build-release.ps1 -SkipInstaller -AllowDirty
+      - name: Prepare ARMY portable distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceZip = 'vendor/vodka-continued/dist/vodka-continued-win64.zip'
+          if (-not (Test-Path $sourceZip)) { throw "Build output missing: $sourceZip" }
+          $stage = 'distribution/stage'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Expand-Archive -LiteralPath $sourceZip -DestinationPath $stage -Force
+          $launcher = Join-Path $stage 'vodka-continued-launcher.exe'
+          if (-not (Test-Path $launcher)) { throw 'Built launcher is missing from package.' }
+          Rename-Item -LiteralPath $launcher -NewName 'ARMY.exe'
+          @'
+          # ARMY — инструкция по запуску
+
+          1. Распакуйте весь архив в отдельную папку.
+          2. Не удаляйте папки native и shader-replace и не отделяйте их от файлов рядом.
+          3. Запустите ARMY.exe.
+          4. Укажите свою законно приобретённую поддерживаемую установку игры и выполните проверки подготовки.
+
+          vodka-continued.exe — внутреннее имя игрового runtime, необходимое для совместимости с загрузчиком. Пользовательский продукт и лаунчер называются ARMY.
+
+          Требуется Windows 11 x64 и совместимая видеокарта DirectX 12. Экспериментальный native renderer поддерживает только указанные в документации конфигурации и версии игры; обычный renderer остаётся резервным вариантом. Производительность и FPS заранее не гарантируются.
+
+          В сборку включён изменённый код Vodka Continued под GPL-3.0-or-later. Исходный проект: https://git.gtahub.st/ClemEsBot1/vodka-continued
+          Сведения об авторах, лицензии и сторонних компонентах находятся в LICENSE, native/NOTICE.md, native/CREDITS.md и native/THIRD-PARTY-LICENSES.txt.
+          '@ | Set-Content -LiteralPath (Join-Path $stage 'README_RU.txt') -Encoding UTF8
+          Copy-Item (Join-Path $stage 'README.md') (Join-Path $stage 'README_EN.txt') -Force
+          New-Item -ItemType Directory -Force -Path distribution | Out-Null
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath 'distribution/ARMY-Windows-x64.zip' -CompressionLevel Optimal -Force
+          Get-FileHash 'distribution/ARMY-Windows-x64.zip' -Algorithm SHA256
+      - name: Upload ARMY full portable package
+        uses: actions/upload-artifact@v6
+        with:
+          name: ARMY-Windows-x64
+          path: distribution/ARMY-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14

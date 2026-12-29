@@ -3,43 +3,39 @@ ARMY — QUICK START GUIDE
 
 WHAT IS INCLUDED
 - ARMY.exe — portable Windows x64 launcher.
-- ArmyNativeGpu.dll — ARMY's native graphics module (keep it beside ARMY.exe).
-- README_RU.txt — Russian instructions.
-- README_EN.txt — this English guide.
-- LICENSES.txt — license and third-party software information.
+- ArmyNativeGpu.dll — ARMY's own native graphics module. Keep it beside ARMY.exe.
+- README_RU.txt and README_EN.txt — user guides.
+- LICENSES.txt — license and component provenance information.
 
 INSTALLATION
 1. Extract the entire archive into its own folder, for example C:\Games\ARMY.
 2. Run ARMY.exe.
-3. Windows SmartScreen may warn about an unsigned preview build. Only run the file if it was downloaded from the official ARMY repository and you trust the source. Do not disable your antivirus to run it.
-4. On the ARMY home page, select the folder containing your legally obtained files for a supported game build.
-5. Select “Install runtime”. An internet connection is required for the initial runtime download.
-6. If needed, prepare shaders and select a save profile.
-7. Select “Play”.
+3. Windows SmartScreen may warn about an unsigned preview build. Only run it if it came from the official ARMY repository. Do not disable your antivirus.
+4. Open the diagnostics section and review the available launcher settings.
 
-REQUIREMENTS AND LIMITATIONS
+IMPORTANT: CURRENT STATUS
+- ARMY Native is an original engine under development.
+- No third-party game runtime is included, downloaded, or launched by the current build.
+- The current version does not launch GTA VI and is not a finished PC port.
+- ARMY Native GPU can create a Direct3D 12 device, manage test GPU buffers, run built-in compute/graphics/texture diagnostics, and read results back.
+- These tests use built-in test shaders and data. They are not GTA VI rendering.
+- The guest CPU, loader, GPU command model and PM4 parser are limited experimental subsystems. A complete Xbox/Windows ABI, game services and game renderer are not implemented.
+- Camera preferences are saved, but in-game GTA VI camera control is not connected.
+- DLSS, FSR, XeSS, Frame Generation and any specific FPS target are not guaranteed.
+
+SYSTEM REQUIREMENTS
 - Windows 10/11, 64-bit.
-- Compatible Xbox Series game files obtained lawfully are required.
-- ARMY Native GPU now performs a local Direct3D 12 check: device creation, a test render and pixel readback. This is a graphics foundation and diagnostic, not yet a full replacement for the compatibility runtime.
-- Game launch still uses the separate third-party component Vodka Continued 1.1.3 Stable.
-- ARMY is not an official GTA VI PC port, is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
-- ARMY does not contain game files and does not provide a game license.
-- Compatibility and performance are not guaranteed. Having ARMY.exe does not mean that a particular game build will run.
-- Installing graphics DLLs does not guarantee that a game/runtime supports DLSS, FSR, XeSS, or Frame Generation.
-- No 30 FPS or other performance target is guaranteed.
+- Direct3D 12-compatible graphics adapter for hardware GPU tests.
 
 IMPORTANT
 - Do not delete ArmyNativeGpu.dll; ARMY uses it for its own Direct3D 12 diagnostics.
-- Keep the README and LICENSES files; they contain instructions and third-party notices.
-- Do not download the runtime from unknown websites or mirrors.
-- Back up save data before importing or replacing it.
-- The game-exit command may terminate the game without saving progress. Save in-game first.
-- ARMY settings, logs, and runtime are normally stored under %LOCALAPPDATA%\ARMY\.
-- Diagnostic log: %LOCALAPPDATA%\ARMY\logs\army.log.
+- Extract the full archive instead of running the EXE from inside the ZIP.
+- Do not disable antivirus or download unknown DLL files.
+- ARMY does not contain game files or provide a game license.
+- ARMY settings and logs are stored under %LOCALAPPDATA%\ARMY\.
 
-SUPPORT AND SOURCE CODE
+SOURCE AND BUILDS
 https://github.com/imArmy/ARMY
-Builds:
-https://github.com/imArmy/ARMY/actions/workflows/build.yml
+https://github.com/imArmy/ARMY/actions
 
-ARMY is an independent experimental project. Use at your own risk.
+ARMY is an independent experimental project. Game compatibility and game launch are not implemented yet.
