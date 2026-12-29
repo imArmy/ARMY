@@ -583,13 +583,6 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
-    {
-        StatusText.Text = "Пресеты памяти временно отключены: ARMY Native пока не применяет игровые лимиты.";
-        MemoryPresetStatusText.Text = "Профили будут доступны после подключения нативного загрузчика и проверки совместимости.";
-        WriteLog("Ignored legacy memory preset request; native runtime is not launchable.");
-    }
-
     private static string NormalizeTheme(string? theme) =>
         theme is "Cyber Blue" or "Sunset" or "Emerald" ? theme : "Violet Night";
 
