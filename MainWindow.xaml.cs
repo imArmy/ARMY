@@ -1023,34 +1023,69 @@ public partial class MainWindow : Window
 
     private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.Tag is null) return;
+        if (sender is not System.Windows.Controls.Button button || button.Tag is null) return;
+
+        // These are conservative runtime budgets, not a promise that an
+        // unsupported 4/6 GB GPU can satisfy the runtime's minimum requirements.
+        // Keep 1 GB of the selected VRAM tier uncommitted for the driver/display.
+        string preset;
+        int cardBudgetMb;
+        int streamBudgetMb;
+        int consoleIndex;
+        int shaderIndex;
         switch (button.Tag.ToString())
         {
             case "4":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 1;
-                MemoryPresetStatusText.Text = "4 GB · экспериментальный минимум. Ниже официального требования runtime (8 GB VRAM); запуск и стабильность не гарантируются.";
+                preset = "4 GB · экспериментальный профиль";
+                cardBudgetMb = 3072;
+                streamBudgetMb = 1024;
+                consoleIndex = 1;
+                shaderIndex = 1;
+                MemoryPresetStatusText.Text = "4 GB · экспериментальный лимит: 3072 MB для GPU и 1024 MB для потоковой памяти. Ниже минимального требования runtime 8 GB VRAM — запуск не гарантируется.";
                 break;
             case "6":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 1;
-                MemoryPresetStatusText.Text = "6 GB · экспериментальный низкий профиль. Ниже официального требования runtime (8 GB VRAM); возможны ошибки нехватки памяти.";
+                preset = "6 GB · экспериментальный профиль";
+                cardBudgetMb = 5120;
+                streamBudgetMb = 1536;
+                consoleIndex = 1;
+                shaderIndex = 1;
+                MemoryPresetStatusText.Text = "6 GB · экспериментальный лимит: 5120 MB для GPU и 1536 MB для потоковой памяти. Ниже минимального требования runtime 8 GB VRAM — возможны ошибки памяти.";
                 break;
             case "8":
-                ConsoleProfileBox.SelectedIndex = 1;
-                ShaderModeBox.SelectedIndex = 2;
-                MemoryPresetStatusText.Text = "8 GB · стартовый профиль для минимально поддерживаемого класса GPU. Фактический FPS зависит от модели карты, CPU и сборки игры.";
+                preset = "8 GB · сбалансированный профиль";
+                cardBudgetMb = 7168;
+                streamBudgetMb = 2048;
+                consoleIndex = 1;
+                shaderIndex = 2;
+                MemoryPresetStatusText.Text = "8 GB · лимит 7168 MB для GPU и 2048 MB для потоковой памяти; оставлен резерв под драйвер и рабочий стол.";
                 break;
             case "12":
-                ConsoleProfileBox.SelectedIndex = 2;
-                ShaderModeBox.SelectedIndex = 3;
-                MemoryPresetStatusText.Text = "12+ GB · профиль повышенного качества. Полную подготовку выбирай при достаточном запасе системной памяти.";
+                preset = "12+ GB · профиль повышенного качества";
+                cardBudgetMb = 11264;
+                streamBudgetMb = 3072;
+                consoleIndex = 2;
+                shaderIndex = 3;
+                MemoryPresetStatusText.Text = "12+ GB · лимит 11264 MB для GPU и 3072 MB для потоковой памяти. Полная подготовка шейдеров требует достаточного запаса ОЗУ.";
                 break;
             default:
                 return;
         }
-        StatusText.Text = "Профиль выбран. Сохрани настройки, чтобы применить его при следующем запуске.";
-        WriteLog("VRAM preset selected: " + button.Tag);
+
+        ConsoleProfileBox.SelectedIndex = consoleIndex;
+        ShaderModeBox.SelectedIndex = shaderIndex;
+        CardBudgetBox.Text = cardBudgetMb.ToString();
+        StreamBudgetBox.Text = streamBudgetMb.ToString();
+
+        _settings.ConsoleProfile = consoleIndex == 2 ? "series-x" : "series-s";
+        _settings.ShaderPrepareMode = shaderIndex switch { 1 => "fast", 2 => "balanced", _ => "full" };
+        _settings.CardBudgetMb = cardBudgetMb;
+        _settings.StreamBudgetMb = streamBudgetMb;
+        SaveSettings();
+        _consoleProfile = _settings.ConsoleProfile;
+        _shaderPrepareMode = _settings.ShaderPrepareMode;
+
+        StatusText.Text = preset + " применён и сохранён. Лимиты передадутся среде при следующем запуске.";
+        WriteLog($"VRAM preset applied: {button.Tag}; card={cardBudgetMb} MB; stream={streamBudgetMb} MB; console={_consoleProfile}; shaders={_shaderPrepareMode}");
     }
 
     private static string NormalizeTheme(string? theme) =>
