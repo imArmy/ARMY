@@ -100,6 +100,31 @@ int main()
         return 8;
     }
 
+    constexpr uint32_t computeElementCount = 1024;
+    uint64_t expectedComputeChecksum = 14695981039346656037ull;
+    for (uint32_t index = 0; index < computeElementCount; ++index)
+    {
+        const uint32_t value = index * 3u + 7u;
+        for (uint32_t shift = 0; shift < 32; shift += 8)
+        {
+            expectedComputeChecksum ^= static_cast<uint8_t>((value >> shift) & 0xFFu);
+            expectedComputeChecksum *= 1099511628211ull;
+        }
+    }
+
+    uint64_t actualComputeChecksum = 0;
+    const int32_t computeResult = ArmyNative_RunComputeShaderAndReadback(
+        context, computeElementCount, 10000, &actualComputeChecksum);
+    if (computeResult != 0 || actualComputeChecksum != expectedComputeChecksum)
+    {
+        ArmyNative_DestroyBuffer(uploadBuffer);
+        ArmyNative_DestroyContext(context);
+        std::cerr << "D3D12 compute shader dispatch/readback failed: " << computeResult
+                  << " checksum " << std::hex << actualComputeChecksum
+                  << " expected " << expectedComputeChecksum << "\\n";
+        return 9;
+    }
+
     uint32_t firstPixel = 0;
     const int32_t renderResult = ArmyNative_RenderClearAndReadback(
         context, 64, 64, 0.25f, 0.5f, 0.75f, 1.0f, 10000, &firstPixel);
@@ -108,7 +133,7 @@ int main()
     if (renderResult != 0)
     {
         std::cerr << "D3D12 off-screen clear/copy/readback failed: " << renderResult << "\n";
-        return 9;
+        return 10;
     }
 
     const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
