@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Management;
 using MessageBox = System.Windows.MessageBox;
 using Forms = System.Windows.Forms;
+using ARMY.Engine;
 
 namespace ARMY;
 
@@ -493,14 +494,20 @@ public partial class MainWindow : Window
             throw new InvalidDataException("Не удалось проверить обязательные графические компоненты: " + string.Join(", ", failed));
         }
 
-        var optionalComponents = new (string Name, string Path)[]
-        {
-            ("Streamline", Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll")),
-            ("MFG Unlocker", Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll")),
-            ("FSR", Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll")),
-            ("XeSS", Path.Combine(runtimeDirectory, "xess", "libxess.dll")),
-            ("SDL3", Path.Combine(runtimeDirectory, "SDL3.dll"))
-        };
+        var optionalComponents = GraphicsComponentCatalog.Optional
+            .Select(component => (
+                Name: component.DisplayName,
+                InstallerName: component.Id switch
+                {
+                    "mfg" => "MFG",
+                    "streamline" => "Streamline",
+                    "fsr" => "FSR",
+                    "xess" => "XeSS",
+                    "sdl3" => "SDL3",
+                    _ => component.Id
+                },
+                Path: Path.Combine(runtimeDirectory, component.RelativePath)))
+            .ToArray();
 
         var optionalWarnings = new List<string>();
         if (!File.Exists(optionalAttemptMarker) && File.Exists(script))
@@ -511,7 +518,7 @@ public partial class MainWindow : Window
                 try
                 {
                     ShaderStatusText.Text = "Устанавливаем дополнительный компонент: " + component.Name + "…";
-                    await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { component.Name == "MFG Unlocker" ? "MFG" : component.Name });
+                    await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { component.InstallerName });
                 }
                 catch (Exception ex)
                 {
