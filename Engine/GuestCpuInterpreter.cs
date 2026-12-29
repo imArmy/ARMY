@@ -40,7 +40,11 @@ public sealed class GuestCpuInterpreter
     /// budget. It stops on the guest thread return sentinel, the budget, or the
     /// first unsupported/faulting instruction; it never falls through into host code.
     /// </summary>
-    public GuestCpuRunResult Run(GuestAddressSpace memory, GuestCpuContext initialContext, int maximumInstructions)
+    public GuestCpuRunResult Run(
+        GuestAddressSpace memory,
+        GuestCpuContext initialContext,
+        int maximumInstructions,
+        GuestServiceDispatcher? services = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(initialContext);
@@ -51,7 +55,7 @@ public sealed class GuestCpuInterpreter
         var context = initialContext;
         for (var executed = 0; executed < maximumInstructions; executed++)
         {
-            var step = Step(memory, context);
+            var step = Step(memory, context, services);
             if (!step.Success)
                 return new(GuestCpuRunStopReason.Faulted, context, executed, step.Error);
 
@@ -64,13 +68,22 @@ public sealed class GuestCpuInterpreter
             maximumInstructions, "The guest instruction budget was exhausted.");
     }
 
-    public GuestCpuStepResult Step(GuestAddressSpace memory, GuestCpuContext context)
+    public GuestCpuStepResult Step(
+        GuestAddressSpace memory,
+        GuestCpuContext context,
+        GuestServiceDispatcher? services = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(context);
 
         try
         {
+            if (services is not null &&
+                services.TryDispatch(memory, context, out var serviceContext, out var serviceError))
+                return serviceError is null
+                    ? Success(serviceContext, 0)
+                    : Unsupported(context, serviceError);
+
             var opcode = memory.ReadExecutable(context.Rip, 1)[0];
             if (opcode == 0x90)
                 return Success(context with { Rip = checked(context.Rip + 1) }, 1);
