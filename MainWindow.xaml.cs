@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private const string RuntimeVersion = "1.1.3";
     private const string RuntimeZipUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/vodka-continued-win64.zip";
     private const string RuntimeChecksumsUrl = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/vodka-continued-1.1.3/SHA256SUMS.txt";
-    private string RuntimeRoot => Path.Combine(_dataDirectory, "Runtime", "VodkaContinued-" + RuntimeVersion);
+    private string RuntimeRoot => Path.Combine(_dataDirectory, "Runtime", "ARMY-Native-FPS-" + RuntimeVersion);
     private static readonly HttpClient RuntimeHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
@@ -393,12 +393,12 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(Path.GetDirectoryName(RuntimeRoot)!);
         var downloadDirectory = Path.Combine(_dataDirectory, "Downloads");
         Directory.CreateDirectory(downloadDirectory);
-        var zipPath = Path.Combine(downloadDirectory, "vodka-continued-" + RuntimeVersion + ".zip");
+        var zipPath = Path.Combine(downloadDirectory, "ARMY-NATIVE-FPS-" + RuntimeVersion + ".zip");
         var staging = RuntimeRoot + ".staging";
         if (Directory.Exists(staging)) Directory.Delete(staging, true);
 
         ShaderStatusText.Text = "Загружаем компоненты запуска…";
-        GameStatusText.Text = "Загрузка игровой среды " + RuntimeVersion + "…";
+        GameStatusText.Text = "Загрузка ARMY Native FPS " + RuntimeVersion + "…";
         InstallRuntimeButton.IsEnabled = false;
         PlayButton.IsEnabled = false;
         try
@@ -444,8 +444,8 @@ public partial class MainWindow : Window
             await EnsureRuntimeDependenciesAsync(installedDirectory);
             _settings.RuntimeDirectory = installedDirectory;
             SaveSettings();
-            SidebarRuntimeText.Text = "Компоненты запуска установлены";
-            WriteLog("Installed verified runtime " + RuntimeVersion + " from official release.");
+            SidebarRuntimeText.Text = "ARMY Native FPS установлен";
+            WriteLog("Installed verified ARMY Native FPS runtime " + RuntimeVersion + " from official release.");
             return Path.GetDirectoryName(installedLauncher)!;
         }
         catch
@@ -491,7 +491,7 @@ public partial class MainWindow : Window
         // Shaders are bundled in the checksum-verified runtime archive. They
         // are not a separate component accepted by get-runtimes.ps1.
         if (!shadersReady)
-            throw new InvalidDataException("В архиве среды отсутствуют файлы заменённых шейдеров (shaders\\replace). Переустанови архив runtime.");
+            throw new InvalidDataException("В пакете ARMY Native FPS отсутствуют необходимые файлы шейдеров. Переустанови компоненты ARMY.");
 
         d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
         dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
@@ -644,7 +644,7 @@ public partial class MainWindow : Window
         foreach (var pair in _settings.CustomEnvironment)
             startInfo.Environment[pair.Key] = pair.Value;
 
-        // Vodka/LARP reads this documented data-root override. Each ARMY profile
+        // The compatibility runtime reads this documented data-root override. Each ARMY profile
         // therefore has its own 7952987A/saves and storage directories.
         var profileData = GetActiveProfileDataDirectory();
         Directory.CreateDirectory(profileData);
@@ -654,7 +654,7 @@ public partial class MainWindow : Window
     private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
     {
         // Keep this runtime installation self-contained so its config and cache
-        // stay under ARMY rather than changing another VODKA installation.
+        // stay under ARMY rather than changing another runtime installation.
         var portableMarker = Path.Combine(runtimeDirectory, "vodka-portable.txt");
         if (!File.Exists(portableMarker)) File.WriteAllText(portableMarker, string.Empty);
 
