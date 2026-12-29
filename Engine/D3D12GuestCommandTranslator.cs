@@ -67,7 +67,15 @@ public sealed class D3D12GuestCommandTranslator
     public D3D12TranslationResult Translate(IEnumerable<GuestGpuCommand> commands)
     {
         ArgumentNullException.ThrowIfNull(commands);
-        var input = commands.ToArray();
+        var input = new List<GuestGpuCommand>();
+        foreach (var command in commands)
+        {
+            if (input.Count >= GuestGpuCommandStream.MaximumCommands)
+                return new(false, Array.Empty<D3D12PlannedCommand>(),
+                    new[] { $"Command stream exceeds the {GuestGpuCommandStream.MaximumCommands} command limit." });
+            input.Add(command);
+        }
+
         var validation = new GuestGpuCommandStream().Validate(input);
         if (!validation.IsValid)
             return new(false, Array.Empty<D3D12PlannedCommand>(), validation.Errors);
