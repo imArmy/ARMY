@@ -71,7 +71,7 @@ var checks = new List<(string Name, Action Run)>
         try { _ = new ArmyCore().CreateLaunchPlan(gameDirectory, "series-s", runtimeDirectory, "army-native"); }
         catch (NotSupportedException) { threw = true; }
         Assert(threw, "ARMY Native must not be exposed as a working runtime.");
-    })
+    }),
     ("Validate guest GPU resource lifetime and command ordering", () =>
     {
         var stream = new GuestGpuCommandStream();
