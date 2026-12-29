@@ -776,8 +776,8 @@ public partial class MainWindow : Window
             if (!installation.IsValid || installation.ExecutablePath is null)
                 throw new InvalidDataException(string.Join(Environment.NewLine, installation.Errors));
 
-            var pe = new GuestExecutableInspector().Inspect(File.ReadAllBytes(installation.ExecutablePath));
-            if (!pe.IsValid || !pe.Is64Bit)
+            var pe = new GuestExecutableInspector().Inspect(installation.ExecutablePath);
+            if (!pe.IsRecognized || pe.Machine != "AMD64" || pe.Format != "PE32+")
                 throw new InvalidDataException("Найденный EXE не является поддерживаемым AMD64 PE32+ образом.");
 
             GameStatusText.Text = "ARMY Native: проверка EXE завершена.";
