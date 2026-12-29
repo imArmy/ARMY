@@ -52,6 +52,8 @@ public sealed class GuestGpuCommandStream
 {
     public const int MaximumCommands = 1_000_000;
     public const ulong MaximumBufferBytes = 256UL * 1024 * 1024;
+    public const ulong MaximumTotalBufferBytes = 512UL * 1024 * 1024;
+    public const int MaximumResources = 65_536;
     public const uint MaximumDispatchDimension = 65_535;
 
     private sealed class Resource
@@ -66,6 +68,7 @@ public sealed class GuestGpuCommandStream
         var resources = new Dictionary<uint, Resource>();
         var errors = new List<string>();
         var count = 0;
+        ulong totalBufferBytes = 0;
 
         foreach (var command in commands)
         {
@@ -73,6 +76,12 @@ public sealed class GuestGpuCommandStream
             {
                 errors.Add($"Command stream exceeds the {MaximumCommands} command limit.");
                 break;
+            }
+
+            if (command is null)
+            {
+                errors.Add($"Command {count}: command entry is null.");
+                continue;
             }
 
             switch (command.Kind)
@@ -84,13 +93,22 @@ public sealed class GuestGpuCommandStream
                         errors.Add($"Command {count}: resource {command.Resource} already exists.");
                     else if (command.Size == 0 || command.Size > MaximumBufferBytes)
                         errors.Add($"Command {count}: buffer size must be between 1 and {MaximumBufferBytes} bytes.");
+                    else if (resources.Count >= MaximumResources)
+                        errors.Add($"Command {count}: resource count exceeds the {MaximumResources} resource limit.");
+                    else if (command.Size > MaximumTotalBufferBytes - totalBufferBytes)
+                        errors.Add($"Command {count}: total guest buffer allocation exceeds {MaximumTotalBufferBytes} bytes.");
                     else
+                    {
                         resources.Add(command.Resource, new Resource { Size = command.Size, State = GuestGpuResourceState.Common });
+                        totalBufferBytes += command.Size;
+                    }
                     break;
 
                 case GuestGpuCommandKind.DestroyResource:
-                    if (!resources.Remove(command.Resource))
+                    if (!resources.Remove(command.Resource, out var destroyedResource))
                         errors.Add($"Command {count}: resource {command.Resource} does not exist.");
+                    else
+                        totalBufferBytes -= destroyedResource.Size;
                     break;
 
                 case GuestGpuCommandKind.Transition:
