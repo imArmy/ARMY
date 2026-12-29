@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: army-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     if: ${{ !startsWith(github.ref, 'refs/heads/integration/') }}
