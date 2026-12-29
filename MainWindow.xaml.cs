@@ -448,6 +448,29 @@ public partial class MainWindow : Window
         catch { return null; }
     }
 
+    private static void ConfigureRuntimeEnvironment(ProcessStartInfo startInfo, string runtimeDirectory)
+    {
+        var dataDirectory = Path.Combine(runtimeDirectory, "data");
+        var cacheDirectory = Path.Combine(runtimeDirectory, "cache");
+        Directory.CreateDirectory(dataDirectory);
+        Directory.CreateDirectory(cacheDirectory);
+
+        startInfo.Environment["LARP_DATA_DIR"] = dataDirectory;
+        startInfo.Environment["LARP_CACHE_DIR"] = cacheDirectory;
+        startInfo.Environment["LARP_SHADER_REPLACE"] = Path.Combine(runtimeDirectory, "shader-replace");
+        startInfo.Environment["LARP_DLSS_PATH"] = Path.Combine(runtimeDirectory, "dlss");
+        startInfo.Environment["LARP_STREAMLINE_DIR"] = Path.Combine(runtimeDirectory, "streamline");
+        startInfo.Environment["LARP_FSR_PATH"] = Path.Combine(runtimeDirectory, "fsr");
+
+        var bounds = Forms.Screen.PrimaryScreen?.Bounds;
+        if (bounds is not null && bounds.Width > 0 && bounds.Height > 0)
+            startInfo.Environment["LARP_RESOLUTION"] = $"{bounds.Width}x{bounds.Height}";
+        startInfo.Environment["LARP_FRAME_RATE"] = "60";
+
+        var mfg = Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll");
+        if (File.Exists(mfg)) startInfo.Environment["LARP_MFG_UNLOCKER"] = mfg;
+    }
+
     private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
     {
         // Keep this runtime installation self-contained so its config and cache
@@ -538,6 +561,7 @@ public partial class MainWindow : Window
                 UseShellExecute = false,
                 CreateNoWindow = false
             };
+            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
             startInfo.ArgumentList.Add("run");
             startInfo.ArgumentList.Add(gameExe);
             startInfo.ArgumentList.Add("--execute");
@@ -583,6 +607,7 @@ public partial class MainWindow : Window
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
+            ConfigureRuntimeEnvironment(startInfo, runtimeDirectory);
             startInfo.ArgumentList.Add("prepare-shaders");
             startInfo.ArgumentList.Add(gameDirectory);
             startInfo.ArgumentList.Add("--console");
