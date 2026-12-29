@@ -110,4 +110,26 @@ See LICENSE, native/NOTICE.md, native/CREDITS.md and native/THIRD-PARTY-LICENSES
 '@
 Set-Content -LiteralPath (Join-Path $root 'README.md') -Value $readme -Encoding UTF8
 
+
+# Keep upstream self-updates disabled until ARMY publishes signed, tested releases.
+$platformPath = Join-Path $root 'launcher\\src-tauri\\src\\platform\\mod.rs'
+$platform = Get-Content -LiteralPath $platformPath -Raw -Encoding UTF8
+$platform = $platform.Replace('pub(crate) const UPDATES: bool = cfg!(windows);', 'pub(crate) const UPDATES: bool = false;')
+$platform = $platform.Replace('archive: "vodka-continued-win64.zip"', 'archive: "ARMY-Windows-x64.zip"')
+Set-Content -LiteralPath $platformPath -Value $platform -Encoding UTF8
+
+$mainRsPath = Join-Path $root 'launcher\\src-tauri\\src\\main.rs'
+$mainRs = Get-Content -LiteralPath $mainRsPath -Raw -Encoding UTF8
+$mainRs = $mainRs.Replace('("project", "https://git.gtahub.st/ClemEsBot1/vodka-continued")', '("project", "https://github.com/imArmy/ARMY")')
+$mainRs = $mainRs.Replace('("releases", "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases")', '("releases", "https://github.com/imArmy/ARMY/releases")')
+$mainRs = $mainRs.Replace('Check the VODKA core', 'Check the ARMY runtime').Replace('Stop VODKA before installing an update', 'Stop ARMY before installing an update').Replace('Stop the current VODKA operation', 'Stop the current ARMY operation').Replace('VODKA Launcher failed to start', 'ARMY failed to start')
+Set-Content -LiteralPath $mainRsPath -Value $mainRs -Encoding UTF8
+
+# Frontend labels and fallback strings are branded consistently across all locales.
+Get-ChildItem -LiteralPath (Join-Path $root 'launcher\\src') -Recurse -Filter '*.ts' -File | ForEach-Object {
+    $content = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
+    $content = $content.Replace('Vodka Continued', 'ARMY').Replace('VODKA', 'ARMY')
+    Set-Content -LiteralPath $_.FullName -Value $content -Encoding UTF8
+}
+
 Write-Host 'ARMY branding applied to launcher metadata, shell header, localized visible brand strings and launcher icon.'
