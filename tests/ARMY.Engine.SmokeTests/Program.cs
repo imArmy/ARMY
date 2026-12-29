@@ -103,7 +103,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C); // Address table.
         BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220); // Name pointer table.
         BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224); // Ordinal table.
-        BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240); // Function ordinal 1.
+        BitConverter.GetBytes(0x1080u).CopyTo(bytes, 0x240); // Function ordinal 1 outside the export directory.
         BitConverter.GetBytes(0x1070u).CopyTo(bytes, 0x244); // Forwarder ordinal 2.
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248); // Name RVA.
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C); // Name -> function index 0.
@@ -114,7 +114,7 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.Success && result.OrdinalBase == 1 && result.Exports.Count == 2,
             "The PE export directory should expose both function ordinals.");
         Assert(result.Exports[0].Name == "ArmyInitialize" &&
-               result.Exports[0].Ordinal == 1 && result.Exports[0].FunctionRva == 0x1060,
+               result.Exports[0].Ordinal == 1 && result.Exports[0].FunctionRva == 0x1080,
             "The named PE export was parsed incorrectly.");
         Assert(result.Exports[1].Name == string.Empty &&
                result.Exports[1].Ordinal == 2 && result.Exports[1].IsForwarded,
@@ -170,11 +170,11 @@ var checks = new List<(string Name, Action Run)>
                 "The mapped PE export should register as a guest module.");
             Assert(resolver.TryResolve(
                     new GuestImportRequest("armygame.dll", "ArmyInitialize", null), out var byName) &&
-                   byName == image.ImageBase + 0x1060,
+                   byName == image.ImageBase + 0x1080,
                 "The named export did not resolve to its mapped guest address.");
             Assert(resolver.TryResolve(
                     new GuestImportRequest("armygame.dll", null, 1), out var byOrdinal) &&
-                   byOrdinal == image.ImageBase + 0x1060,
+                   byOrdinal == image.ImageBase + 0x1080,
                 "The ordinal-only lookup did not resolve to its mapped guest address.");
         }
         finally
