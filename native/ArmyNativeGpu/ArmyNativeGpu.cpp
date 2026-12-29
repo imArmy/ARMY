@@ -95,7 +95,13 @@ namespace
             json += "}";
 
             if (SUCCEEDED(deviceResult))
-                json.replace(json.find("\"direct3D12Available\":false"), 31, "\"direct3D12Available\":true");
+            if (SUCCEEDED(deviceResult))
+            {
+                const std::string unavailable = "\"direct3D12Available\":false";
+                const auto marker = json.find(unavailable);
+                if (marker != std::string::npos)
+                    json.replace(marker, unavailable.size(), "\"direct3D12Available\":true");
+            }
         }
 
         json += "]}";
