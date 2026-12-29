@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
     private bool _gameWasDetected;
+    private readonly HashSet<int> _trackedGameProcessIds = new();
 
     public MainWindow() { InitializeComponent(); LoadSettings(); }
 
@@ -688,6 +689,8 @@ public partial class MainWindow : Window
             var gameExe = ResolveRuntimeGameExecutable(_settings.GameDirectory);
             if (gameExe is null)
                 throw new FileNotFoundException("В выбранной папке не найден поддерживаемый файл запуска. ARMY проверяет game_scarlett_master.exe, GTA6.exe, GTA6Game.exe, GTA6-Win64-Shipping.exe, PlayGTAVI.exe и game.exe. Если в папке только архивы или данные без EXE, сначала нужна совместимая распакованная сборка.");
+            if (IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe)))
+                throw new InvalidOperationException("Этот игровой процесс уже запущен. Закрой его перед новым запуском из ARMY.");
             var gameDirectory = Path.GetDirectoryName(gameExe)!;
             GameStatusText.Text = "Проверяем игровые файлы…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
@@ -717,8 +720,10 @@ public partial class MainWindow : Window
                 startInfo.ArgumentList.Add("--card-budget");
                 startInfo.ArgumentList.Add(_settings.CardBudgetMb.ToString());
             }
-            Process.Start(startInfo);
+            using var runtimeProcess = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("Среда запуска не создала процесс.");
             _launchedGameProcessName = Path.GetFileNameWithoutExtension(gameExe);
+            _trackedGameProcessIds.Clear();
             _gameWasDetected = false;
             ExitGameButton.IsEnabled = false;
             GameSessionStatusText.Text = "Ожидаем запуск игрового процесса…";
@@ -748,18 +753,37 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
             var processes = Process.GetProcessesByName(_launchedGameProcessName);
-            if (processes.Length > 0)
+            try
+            {
+                foreach (var process in processes)
+                {
+                    using (process)
+                    {
+                        try
+                        {
+                            if (!process.HasExited) _trackedGameProcessIds.Add(process.Id);
+                        }
+                        catch (InvalidOperationException) { }
+                    }
+                }
+            }
+            finally
+            {
+                // Every Process handle is disposed above, including processes that exit during enumeration.
+            }
+
+            if (_trackedGameProcessIds.Count > 0)
             {
                 _gameWasDetected = true;
                 ExitGameButton.IsEnabled = true;
                 GameSessionStatusText.Text = "Игра запущена · " + _launchedGameProcessName;
-                foreach (var process in processes) process.Dispose();
                 return;
             }
             if (_gameWasDetected)
             {
                 _gameWatchTimer?.Stop();
                 _launchedGameProcessName = null;
+                _trackedGameProcessIds.Clear();
                 ExitGameButton.IsEnabled = false;
                 GameSessionStatusText.Text = "Игровая сессия завершена.";
                 GameStatusText.Text = "Игра закрыта. ARMY готов к следующему запуску.";
@@ -781,13 +805,23 @@ public partial class MainWindow : Window
             "ARMY · Завершение игры", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
         var stopped = 0;
-        foreach (var process in Process.GetProcessesByName(_launchedGameProcessName))
+        foreach (var processId in _trackedGameProcessIds.ToArray())
         {
-            try { process.Kill(true); stopped++; }
-            catch (Exception ex) { WriteLog("Could not stop game process " + process.Id + ": " + ex.Message); }
-            finally { process.Dispose(); }
+            try
+            {
+                using var process = Process.GetProcessById(processId);
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                    stopped++;
+                }
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            catch (Exception ex) { WriteLog("Could not stop tracked game process " + processId + ": " + ex.Message); }
         }
-        GameSessionStatusText.Text = stopped > 0 ? "Команда завершения отправлена игре." : "Игровой процесс уже завершён.";
+        GameSessionStatusText.Text = stopped > 0 ? "Команда завершения отправлена обнаруженному процессу игры." : "Обнаруженный игровой процесс уже завершён.";
+        _gameWatchTimer?.Start();
     }
 
     private void RestoreLauncher_Click(object sender, RoutedEventArgs e)
@@ -998,12 +1032,32 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
     }
 
+    private static bool IsProcessRunning(string processName)
+    {
+        foreach (var process in Process.GetProcessesByName(processName))
+        {
+            using (process)
+            {
+                try { if (!process.HasExited) return true; }
+                catch (InvalidOperationException) { }
+            }
+        }
+        return false;
+    }
+
     private bool IsGameRunning()
     {
         var gameExe = string.IsNullOrWhiteSpace(_settings.GameDirectory) ? null : ResolveRuntimeGameExecutable(_settings.GameDirectory);
-        if (gameExe is null) return false;
-        var processName = Path.GetFileNameWithoutExtension(gameExe);
-        return Process.GetProcessesByName(processName).Length > 0;
+        return gameExe is not null && IsProcessRunning(Path.GetFileNameWithoutExtension(gameExe));
+    }
+
+    private static bool PathsOverlap(string first, string second)
+    {
+        var a = Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var b = Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+            || a.StartsWith(b + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || b.StartsWith(a + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private void ImportSave_Click(object sender, RoutedEventArgs e)
@@ -1052,8 +1106,8 @@ public partial class MainWindow : Window
         var sourceSaves = Path.Combine(source, "saves");
         try
         {
-            if (string.Equals(Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Нельзя импортировать профиль в самого себя.");
+            if (PathsOverlap(source, destination))
+                throw new InvalidDataException("Выбери отдельную папку: исходный каталог не должен совпадать с папкой профиля или находиться внутри/содержать её.");
             BackupDirectory(destination, "before-import-" + _settings.ActiveSaveProfile);
             if (Directory.Exists(sourceTitleId))
             {
