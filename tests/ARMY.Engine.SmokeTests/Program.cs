@@ -638,6 +638,42 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     }),
+    ("Run guest instructions until the thread return sentinel", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[] { 0x90, 0x48, 0xB8, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0x00, 0x00, 0xC3 });
+        memory.WriteUInt64(stack, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = stack }, 3);
+        Assert(result.Success && result.StopReason == GuestCpuRunStopReason.Returned &&
+               result.InstructionsExecuted == 3 && result.Context.Rax == 0x12345678 &&
+               result.Context.Rip == GuestThreadContext.ReturnSentinel,
+            "The bounded runner should execute NOP, MOV and RET, then stop at the guest return sentinel.");
+    }),
+    ("Stop guest CPU execution at its instruction budget", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        memory.Write(code, new byte[] { 0x90, 0x90, 0x90, 0xC3 });
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        var initial = new GuestCpuContext { Rip = code, Rax = 0x55 };
+        var result = new GuestCpuInterpreter().Run(memory, initial, 2);
+        Assert(result.StopReason == GuestCpuRunStopReason.InstructionLimitReached &&
+               result.InstructionsExecuted == 2 && result.Context.Rip == code + 2 &&
+               result.Context.Rax == 0x55,
+            "The runner must stop exactly at the configured instruction budget.");
+        var invalidBudget = false;
+        try { _ = new GuestCpuInterpreter().Run(memory, initial, 0); }
+        catch (ArgumentOutOfRangeException) { invalidBudget = true; }
+        Assert(invalidBudget, "A zero instruction budget must be rejected.");
+    }),
     ("Execute a bounded AMD64 guest instruction sequence", () =>
     {
         var memory = new GuestAddressSpace();
