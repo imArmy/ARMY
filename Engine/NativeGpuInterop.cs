@@ -42,6 +42,13 @@ public static class NativeGpuInterop
         uint timeoutMs,
         out ulong checksum);
 
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_RunComputeShaderAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int RunComputeShaderAndReadback(
+        IntPtr context,
+        uint elementCount,
+        uint timeoutMs,
+        out ulong checksum);
+
     /// <summary>
     /// Uses the first high-performance DXGI hardware adapter, creates a D3D12
     /// context, clears a tiny off-screen texture and verifies the pixel readback.
@@ -95,6 +102,24 @@ public static class NativeGpuInterop
                 pinned.Free();
             }
 
+            const uint computeElementCount = 1024;
+            ulong expectedComputeChecksum = 14695981039346656037UL;
+            for (uint index = 0; index < computeElementCount; index++)
+            {
+                uint value = index * 3u + 7u;
+                for (int shift = 0; shift < 32; shift += 8)
+                {
+                    expectedComputeChecksum ^= (byte)((value >> shift) & 0xFF);
+                    expectedComputeChecksum *= 1099511628211UL;
+                }
+            }
+
+            result = RunComputeShaderAndReadback(context, computeElementCount, 5000, out ulong actualComputeChecksum);
+            if (result != 0)
+                return $"compute shader dispatch не пройден (HRESULT 0x{unchecked((uint)result):X8})";
+            if (actualComputeChecksum != expectedComputeChecksum)
+                return $"compute shader checksum не совпал ({actualComputeChecksum:X16})";
+
             byte red = (byte)(pixel & 0xFF);
             byte green = (byte)((pixel >> 8) & 0xFF);
             byte blue = (byte)((pixel >> 16) & 0xFF);
@@ -103,7 +128,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {
