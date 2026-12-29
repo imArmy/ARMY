@@ -250,8 +250,8 @@ public sealed class GuestPeExportInspector
         return false;
     }
 
-    private static bool Fits(int length, uint offset, uint size) =>
-        (ulong)offset + size <= (ulong)length;
+    private static bool Fits(int length, ulong offset, ulong size) =>
+        offset + size <= (ulong)length;
 
     private static ushort U16(ReadOnlySpan<byte> data, int offset) =>
         BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset, 2));
