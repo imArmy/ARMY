@@ -11,7 +11,6 @@ namespace ARMY.Engine;
 public static class NativeGpuInterop
 {
     private const string LibraryName = "ArmyNativeGpu.dll";
-    private const uint WarpAdapter = 0xFFFFFFFFu;
 
     [DllImport(LibraryName, EntryPoint = "ArmyNative_GetAbiVersion", CallingConvention = CallingConvention.Cdecl)]
     private static extern uint GetAbiVersion();
