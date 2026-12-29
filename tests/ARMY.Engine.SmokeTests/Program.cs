@@ -94,8 +94,9 @@ var checks = new List<(string Name, Action Run)>
         var result = stream.Validate(new[]
         {
             new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 7, Size: 64),
+            new GuestGpuCommand(GuestGpuCommandKind.CreateBuffer, Resource: 99, Size: 8),
             new GuestGpuCommand(GuestGpuCommandKind.CopyBuffer, Resource: 7, OtherResource: 99, Offset: 60, Size: 16),
-            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 99)
+            new GuestGpuCommand(GuestGpuCommandKind.DestroyResource, Resource: 123)
         });
         Assert(!result.IsValid && result.Errors.Count >= 3,
             "Invalid handles, wrong states and out-of-range operations must be rejected.");
