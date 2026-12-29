@@ -35,7 +35,7 @@
 <TextBlock Text="Разрешение вывода" Foreground="#9690A5" FontSize="10" Margin="0,0,0,5"/>
 <ComboBox x:Name="ResolutionBox" SelectedIndex="0" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="Автоматически"/><ComboBoxItem Content="1280 × 720"/><ComboBoxItem Content="1600 × 900"/><ComboBoxItem Content="1920 × 1080"/><ComboBoxItem Content="2560 × 1440"/><ComboBoxItem Content="3840 × 2160"/></ComboBox>
 <TextBlock Text="Ограничение кадров" Foreground="#9690A5" FontSize="10" Margin="0,13,0,5"/>
-<ComboBox x:Name="FrameRateBox" SelectedIndex="1" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="30 FPS"/><ComboBoxItem Content="60 FPS"/><ComboBoxItem Content="90 FPS"/><ComboBoxItem Content="120 FPS"/><ComboBoxItem Content="144 FPS"/><ComboBoxItem Content="Без ограничения"/></ComboBox>
+<ComboBox x:Name="FrameRateBox" SelectedIndex="1" Height="34" Background="#191823" Foreground="#F5F2FA" BorderBrush="#39314C"><ComboBoxItem Content="30 FPS"/><ComboBoxItem Content="60 FPS"/><ComboBoxItem Content="90 FPS"/><ComboBoxItem Content="120 FPS"/><ComboBoxItem Content="144 FPS"/></ComboBox>
 </StackPanel>
 </Grid>
 </StackPanel>
