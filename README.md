@@ -11,15 +11,17 @@
 [![.NET](https://img.shields.io/badge/.NET-8-512bd4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/ARMY%20source-MIT-24202f)](LICENSE)
 
-*Violet Night · Windows x64 · Independent community project*
+*Violet Night · Windows x64 · Independent experimental project*
 
 </div>
+
+> **An apology and clarification to Rockstar Games, Take-Two Interactive, and everyone who worked on Grand Theft Auto VI:** We sincerely apologize if this fan-made experiment causes confusion, concern, or gives the impression that we claim ownership of or official involvement with the game. ARMY is an independent, unofficial project created for experimental purposes and to explore software development and AI-assisted development workflows. It is not an official port, product, or release, and it is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.
 
 ---
 
 ## Overview
 
-ARMY is an independent desktop hub that keeps the selected game folder, compatibility runtime, shader preparation and save workspace in one interface.
+ARMY is an experimental, independent desktop hub that keeps a selected game folder, a separately licensed compatibility runtime, shader preparation and a save workspace in one interface. It is a software-development experiment; it does not create, contain, or replace the game itself.
 
 Choose the folder containing the supported Xbox Series game files. ARMY searches for a known game entry point automatically, remembers the selected folder and configures the compatibility runtime. There is no manual EXE picker.
 
@@ -81,7 +83,7 @@ The artifact is a portable self-contained application, not an installer. No Pyth
 
 ARMY is independent and is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto VI, Rockstar Games and related names and marks belong to their respective rights holders. ARMY does not own those rights and does not distribute game files or bypass DRM.
 
-The optional compatibility runtime is a separate third-party program, downloaded directly from its official release source when the user requests installation. It is licensed under **GPL-3.0-or-later** by its authors. ARMY's own source code remains separately licensed under MIT. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md).
+**Why Vodka Continued may appear in ARMY's technical details:** Vodka Continued is a separate, third-party compatibility runtime used by the current experimental integration to attempt to run supported Xbox Series game files on Windows and to provide shader preparation. It was not created by the ARMY project, is not owned by ARMY, and is not a Rockstar product. When runtime setup is requested, ARMY downloads it from its upstream release host, verifies the published SHA-256 checksum, and manages its installation and launch from the ARMY interface. The runtime remains a distinct component licensed by its authors under **GPL-3.0-or-later**; its identity, source and license are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md). It is not hidden or represented as ARMY-developed software. ARMY's own source code remains separately licensed under MIT.
 
 **Safety:** the runtime's maintainers warn about a fake download website impersonating the project. ARMY uses only the official release host and verifies the archive against the official SHA-256 file. Never download the runtime from unofficial mirrors.
 
