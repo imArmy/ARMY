@@ -1,13 +1,18 @@
 # Legal notice
 
-ARMY is an independent, community-made Windows companion project. It is not affiliated with, endorsed by, sponsored by, or officially connected to Rockstar Games, Rockstar North, Take-Two Interactive, or any of their subsidiaries.
+## Independent project
+ARMY is an independent, unofficial community software project. It is not affiliated with, endorsed by, sponsored by, or approved by Rockstar Games, Rockstar North, or Take-Two Interactive.
 
-**Grand Theft Auto, Grand Theft Auto VI, GTA VI, Rockstar Games, and related names, logos, characters, artwork, audio, software, and other game content are the property of their respective rights holders. ARMY does not own these rights.** All rights to the game and its intellectual property remain with their respective owners.
+## Game ownership and trademarks
+Grand Theft Auto VI, the Grand Theft Auto series, Rockstar Games names and marks, and associated game content are owned by their respective rights holders, including Rockstar Games and Take-Two Interactive. ARMY does not own the rights to these works, and this project does not claim ownership of them.
 
-ARMY does not include, host, distribute, or provide copies of GTA VI or other Rockstar game files. It does not bypass DRM, licensing, account checks, anti-cheat systems, or other technical protections. Any game installation must be obtained through official, authorized channels.
+All trademarks, logos, names, artwork, characters, audio, software, and other proprietary materials remain the property of their respective owners. Any use of names is for identification and compatibility context only.
 
-References to third-party compatibility projects or tools are informational only. Those projects are independently developed and are not endorsed by ARMY or Rockstar Games. Their names and trademarks belong to their respective owners. Users should verify the authenticity, integrity, licensing, and safety of third-party downloads before running them.
+## Distribution and user responsibility
+ARMY does not include, host, or distribute GTA VI game files or proprietary Rockstar assets. ARMY does not provide a game license, bypass DRM, defeat access controls, or circumvent technical protections. Users must obtain and install the game through authorized channels and are responsible for complying with applicable terms and laws.
 
-The ARMY name, application code, and original artwork in this repository are separate from Rockstar Games intellectual property and are provided under the repository's stated license unless otherwise noted.
+## Third-party components
+Optional third-party tools, libraries, or compatibility components, if added in future versions, remain the property of their respective authors and are governed by their own licenses and terms. ARMY will provide applicable notices and attributions where required. ARMY's own name, logo, and user interface are independent project branding.
 
-This notice is informational and does not grant permission to use any third-party intellectual property.
+## No warranty
+ARMY is provided "as is", without warranties of any kind, to the maximum extent permitted by law. The project is experimental software. Always keep independent backups of game saves and important files. The developers are not responsible for lost progress, corrupted saves, incompatibilities, or damage resulting from use of the software, to the extent permitted by law.

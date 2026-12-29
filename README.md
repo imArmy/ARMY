@@ -1,18 +1,17 @@
 <div align="center">
 
-<img src="assets/army-banner.svg" alt="ARMY — GTA VI Companion" width="100%"/>
+<img src="assets/army-banner.svg" alt="ARMY — GTA VI Launcher" width="100%"/>
 
-# ARMY — GTA VI Companion
+# ARMY — GTA VI Launcher
 
-**A clean, independent Windows hub for system diagnostics and compatibility research.**
+**A premium Windows launcher and save manager for your GTA VI setup.**
 
 [![Build](https://github.com/imArmy/ARMY/actions/workflows/build.yml/badge.svg)](https://github.com/imArmy/ARMY/actions/workflows/build.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-6d42b8?logo=windows)](https://www.microsoft.com/windows)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512bd4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Language](https://img.shields.io/badge/languages-RU%20%7C%20EN-8b5cf6)](#features)
 [![License](https://img.shields.io/badge/license-MIT-24202f)](LICENSE)
 
-*Violet Night. Built for Windows. Made by the community.*
+*Violet Night • Independent community project • Windows x64*
 
 </div>
 
@@ -20,88 +19,104 @@
 
 ## What is ARMY?
 
-ARMY is an independent desktop companion for people researching Windows system readiness and compatibility around **Grand Theft Auto VI**. It brings useful machine information, a focused interface, and project resources together in one lightweight control center.
+ARMY is a community-made desktop launcher designed to bring your GTA VI setup, game start, and save files together in one place. Select the game executable installed on your PC, launch it from ARMY, choose your save-game directory, and manage backups and imported files without digging through Windows folders.
 
-ARMY is **not** a game, game launcher authorized by Rockstar, compatibility guarantee, or replacement for an official game installation. It does not contain GTA VI.
+ARMY does not provide the game itself. You must own and install a legitimate copy through an authorized source, and use only game files already present on your PC.
 
 ## Features
 
-| Feature | Description |
+| Feature | What it does |
 | --- | --- |
-| **System overview** | Reads Windows version, processor, graphics adapter, memory, and system architecture. |
-| **Compatibility workspace** | Displays the detected hardware and OS information in one place. |
-| **Six visual themes** | Violet Night, Cyber Blue, Sunset, Emerald, Light, and OLED Black. |
-| **Two interface languages** | Russian and English. |
-| **Local diagnostic log** | Stores basic app events in your local Windows profile. |
-| **Borderless desktop UI** | A modern WPF window with a compact navigation sidebar. |
+| **Game path selection** | Select the actual game EXE; ARMY remembers its location. |
+| **Launch from ARMY** | Starts the selected executable using its game directory as the working folder. |
+| **Save directory** | Choose the folder where your game stores saves and open it directly in Explorer. |
+| **Import / replace saves** | Import a save file. If a same-named file exists, ARMY backs it up first. |
+| **Local settings** | Stores selected paths in your Windows user profile. |
+| **Diagnostic log** | Keeps a local log to help troubleshoot launcher issues. |
+| **Premium interface** | Borderless dark UI with a violet ARMY identity. |
 
-### Screenshots
+## Planned development
 
-The current preview uses a dark, violet-first visual language. Application screenshots will be added after the interface has been exercised on supported Windows systems.
+- Verified game/runtime compatibility detection.
+- Shader preparation and compilation only when the selected supported runtime exposes a documented workflow.
+- Save-game browser with metadata and restore points.
+- Multiple profiles and quick backup/restore.
+- Russian and English interface, six selectable themes.
+- Signed installer and in-app updates.
 
-## Download the Windows preview
+Planned features are not represented as available until implemented and tested. Shader compilation is not currently performed by this preview.
 
-The latest successful GitHub Actions run publishes a self-contained Windows x64 application:
+## Download
 
-1. Open **[Actions → Build ARMY for Windows](https://github.com/imArmy/ARMY/actions/workflows/build.yml)**.
-2. Select the newest run with a green check mark.
-3. Scroll to **Artifacts**.
-4. Download **ARMY-Windows-x64** and extract the ZIP.
-5. Run `ARMY.exe`.
+The latest successful GitHub Actions run publishes a self-contained Windows x64 preview:
 
-**You do not need to install Python, Visual Studio, or the .NET runtime to run the published self-contained build.** Windows SmartScreen may show a warning because early preview builds are not code-signed. Only download builds from this repository and inspect them before running.
+1. Open [Actions → Build ARMY for Windows](https://github.com/imArmy/ARMY/actions/workflows/build.yml).
+2. Open the newest run with a green check mark.
+3. Find **Artifacts** at the bottom of the run.
+4. Download and extract **ARMY-Windows-x64**.
+5. Run **ARMY.exe**.
 
-> The Actions artifact is an application executable, not an installer. A signed setup package is not available yet.
+No Python, Visual Studio, or separate .NET runtime is required to run the published self-contained build.
+
+> This is a portable application artifact, not an installer. Early preview builds may trigger Windows SmartScreen because they are not code-signed. Download only from this official repository.
+
+## How to use
+
+1. Install GTA VI from an authorized source.
+2. Open ARMY and select the game's actual executable file.
+3. Press **Play** to start the selected executable.
+4. Open **Saves**, select the game's save directory, and use **Open folder** whenever you need it.
+5. To import a save, select its file. If a same-named file already exists, ARMY creates a timestamped backup before replacing it.
+
+**Important:** Save formats and locations depend on the game version and launch environment. Choose the correct save directory and use compatible save files. Close the game before replacing saves. The current preview does not automatically discover the save directory.
 
 ## System requirements
 
 - Windows 10 or Windows 11, 64-bit.
 - x64 processor.
-- Internet connection only for opening external project links or downloading updates.
-- No separate .NET runtime required for the self-contained published build.
+- A legitimate, installed game copy and its required official launcher/runtime.
+- No separate .NET runtime required for the self-contained build.
 
 ## Build from source
 
-ARMY uses **C#**, **WPF**, and **.NET 8**.
+ARMY uses C#, WPF, and .NET 8.
 
-On a Windows development machine with the .NET 8 SDK:
-
-```powershell
+~~~powershell
 dotnet restore ARMY.csproj
 dotnet run --project ARMY.csproj
 dotnet publish ARMY.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-```
+~~~
 
-GitHub Actions also builds the Windows x64 artifact automatically when changes are pushed to `main`.
+GitHub Actions builds the Windows x64 artifact on every push to **main**.
 
-## Privacy
+## Local data and privacy
 
-ARMY's current preview reads basic system information locally to display it in the application. It writes its diagnostic log to:
+ARMY stores its settings, logs, and save backups under:
 
-```
-%LOCALAPPDATA%\ARMY\logs\army.log
-```
+**%LOCALAPPDATA%\ARMY\**
 
-The preview does not require a user account. Do not send diagnostic logs publicly without checking them for information you do not want to share.
+Selected game and save paths are stored locally in settings.json. The current preview does not require an ARMY account.
 
-## Intellectual property and trademarks
+## Intellectual property, trademarks, and disclaimer
 
-**All rights to Grand Theft Auto VI, the Grand Theft Auto series, Rockstar Games names and marks, and all associated game content belong to their respective owners, including Rockstar Games and Take-Two Interactive. ARMY does not own the rights to GTA VI or its content.**
+Grand Theft Auto VI, Grand Theft Auto, Rockstar Games, and all related names, logos, characters, artwork, software, and other game content are owned by their respective rights holders, including Rockstar Games and Take-Two Interactive. **ARMY does not own any rights to GTA VI or its intellectual property.**
 
-ARMY is an independent fan/community software project. It is **not affiliated with, endorsed by, sponsored by, or officially connected to Rockstar Games, Rockstar North, or Take-Two Interactive**.
+ARMY is an independent, unofficial community project. It is not affiliated with, endorsed by, sponsored by, or approved by Rockstar Games, Rockstar North, or Take-Two Interactive.
 
-No GTA VI game files, copyrighted game assets, or Rockstar software are included or distributed by this repository. ARMY does not bypass DRM or other technical protections. GTA VI must be acquired through official, authorized channels. Third-party compatibility tools mentioned by the project remain the responsibility of their own developers and rights holders.
+No GTA VI game files or proprietary Rockstar assets are included with or distributed by ARMY. ARMY is a launcher/management utility; it does not grant access to the game, provide a game license, bypass DRM, or circumvent platform protections. Users are responsible for obtaining the game legally and complying with applicable terms and laws.
 
-See **[LEGAL.md](LEGAL.md)** for the full notice.
+Any optional third-party components or compatibility tools remain the property of their respective authors and are subject to their own licenses and terms. Their names and trademarks are used only where necessary for identification and compatibility information. ARMY's branding and interface remain independent.
+
+See [LEGAL.md](LEGAL.md) for additional information.
 
 ## Project status
 
-**Early preview — v0.1.0.** The interface and basic system diagnostics are implemented. The project is still being tested; compatibility integrations, update management, installer packaging, code signing, and in-app screenshot documentation are not yet available.
+**Preview v0.2.0.** The current build can select and launch a chosen executable, remember game/save paths, open the selected save directory, and import a save file with a backup of an overwritten same-named file. It does not yet verify that the selected executable is GTA VI, discover saves automatically, compile shaders, integrate a compatibility runtime, or guarantee that a given game setup will work.
 
 ## Contributing
 
-Issues, bug reports, and carefully documented contributions are welcome. Please do not submit copyrighted game files, leaked material, DRM circumvention code, or unverified executable downloads.
+Bug reports and carefully documented contributions are welcome. Do not upload game files, leaked assets, copyrighted content, DRM circumvention code, or unverified executable downloads.
 
 ## License
 
-The original ARMY source code is released under the MIT License. See [LICENSE](LICENSE). This license does not grant rights to Rockstar Games or other third-party intellectual property.
+Original ARMY source code is released under the MIT License. This does not grant rights to any third-party names, trademarks, game content, or software.
