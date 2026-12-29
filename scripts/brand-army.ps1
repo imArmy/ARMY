@@ -452,8 +452,8 @@ Set-Content -LiteralPath $nativeSourcePath -Value $nativeSource -Encoding UTF8
 
 $releaseBuildPath = Join-Path $root 'scripts\build-release.ps1'
 $releaseBuild = Get-Content -LiteralPath $releaseBuildPath -Raw -Encoding UTF8
-$releaseBuild = $releaseBuild.Replace("$nativePrograms = @('vodka-native.exe',", "$nativePrograms = @('ARMY-NATIVE-FPS.exe',")
-$releaseBuild = $releaseBuild.Replace("'native' = '^(vodka-native\.exe\|", "'native' = '^(ARMY-NATIVE-FPS\.exe\|")
+$releaseBuild = $releaseBuild.Replace('$nativePrograms = @( ''vodka-native.exe'',', '$nativePrograms = @( ''ARMY-NATIVE-FPS.exe'',')
+$releaseBuild = $releaseBuild.Replace("'native' = '^(vodka-native\.exe|", "'native' = '^(ARMY-NATIVE-FPS\.exe|")
 $renameAnchor = @'
 foreach ($name in $nativePrograms) {
     if (-not (Test-Path -LiteralPath (Join-Path $nativeOut $name) -PathType Leaf)) { throw "Missing native program '$name' in '$nativeOut'." }
@@ -472,7 +472,7 @@ foreach ($name in $nativePrograms) {
 '@
 if (-not $releaseBuild.Contains($renameAnchor)) { throw 'Could not locate native packaging validation block.' }
 $releaseBuild = $releaseBuild.Replace($renameAnchor, $renameBlock)
-if (-not $releaseBuild.Contains("$nativePrograms = @('ARMY-NATIVE-FPS.exe',")) { throw 'Could not update native package file list.' }
+if (-not $releaseBuild.Contains('$nativePrograms = @( ''ARMY-NATIVE-FPS.exe'',')) { throw 'Could not update native package file list.' }
 Set-Content -LiteralPath $releaseBuildPath -Value $releaseBuild -Encoding UTF8
 
 # Keep the package instructions consistent with the new visible executable name.
