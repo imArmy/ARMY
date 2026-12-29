@@ -34,6 +34,12 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Implemented:** a fail-closed interpreter for a bounded subset of 32/64-bit MOV, stack-relative/SIB/displacement/RIP-relative MOV and LEA, register and bounded memory-operand ADD/SUB/OR/AND/XOR/CMP/TEST, selected immediate arithmetic on registers and memory, PUSH/POP (including immediate pushes), LEAVE, all short/near Jcc conditions, relative and indirect CALL/JMP, indirect PUSH, and RET/RET imm16. 32-bit register writes zero-extend. The run loop stops on the guest return sentinel, first unsupported/faulting instruction, or instruction budget (maximum 1,000,000). Arithmetic memory operands, byte/word operations and most of AMD64 remain unsupported.
 - **Not implemented:** a complete x64 ISA, arbitrary memory-operand ALU encodings, byte/word operations, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
 
+### Guest platform-service dispatch (first ABI slice)
+
+- **Implemented:** `GuestServiceDispatcher` intercepts explicitly registered executable guest entry points, reads Windows x64 integer arguments from RCX/RDX/R8/R9 and the caller stack, invokes an ARMY-owned handler, returns its value in RAX, and restores the guest return address/stack. Without a registered handler, the guest instruction stream continues through the normal fail-closed decoder.
+- **Not implemented:** a complete Windows or Xbox API surface, syscall/interrupt emulation, asynchronous I/O, synchronization primitives, or real GTA VI platform services. The dispatcher is a controlled extension point, not a drop-in Windows kernel.
+
+
 ### AMD PM4 packet framing (experimental parser slice)
 
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
