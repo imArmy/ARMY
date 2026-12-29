@@ -58,6 +58,17 @@ public static class NativeGpuInterop
         out uint centerPixelRgba,
         out uint cornerPixelRgba);
 
+    [DllImport(LibraryName, EntryPoint = "ArmyNative_RenderTextureAndReadback", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int RenderTextureAndReadback(
+        IntPtr context,
+        IntPtr rgbaPixels,
+        uint textureWidth,
+        uint textureHeight,
+        uint targetWidth,
+        uint targetHeight,
+        uint timeoutMs,
+        IntPtr quadrantPixelsRgba);
+
     /// <summary>
     /// Uses the first high-performance DXGI hardware adapter, creates a D3D12
     /// context, clears a tiny off-screen texture and verifies the pixel readback.
@@ -147,6 +158,37 @@ public static class NativeGpuInterop
                 cornerBlue is < 39 or > 42)
                 return $"vertex/pixel graphics pipeline: pixel verification failed (center 0x{triangleCenter:X8}, corner 0x{triangleCorner:X8})";
 
+            byte[] testTextureRgba =
+            {
+                255, 0, 0, 255,   0, 255, 0, 255,
+                0, 0, 255, 255,   255, 255, 0, 255
+            };
+            uint[] textureQuadrants = new uint[4];
+            var textureInputPin = GCHandle.Alloc(testTextureRgba, GCHandleType.Pinned);
+            var textureOutputPin = GCHandle.Alloc(textureQuadrants, GCHandleType.Pinned);
+            try
+            {
+                result = RenderTextureAndReadback(context, textureInputPin.AddrOfPinnedObject(),
+                    2, 2, 64, 64, 5000, textureOutputPin.AddrOfPinnedObject());
+                if (result != 0)
+                    return $"texture upload/sampling не пройден (HRESULT 0x{unchecked((uint)result):X8})";
+            }
+            finally
+            {
+                textureOutputPin.Free();
+                textureInputPin.Free();
+            }
+
+            uint[] expectedTextureQuadrants =
+            {
+                0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFF00FFFFu
+            };
+            for (int index = 0; index < expectedTextureQuadrants.Length; index++)
+            {
+                if (textureQuadrants[index] != expectedTextureQuadrants[index])
+                    return $"texture sampling: quadrant {index} mismatch (0x{textureQuadrants[index]:X8})";
+            }
+
             byte red = (byte)(pixel & 0xFF);
             byte green = (byte)((pixel >> 8) & 0xFF);
             byte blue = (byte)((pixel >> 16) & 0xFF);
@@ -155,7 +197,7 @@ public static class NativeGpuInterop
                 blue is < 190 or > 193 || alpha < 254)
                 return $"неверный результат readback (RGBA {red},{green},{blue},{alpha})";
 
-            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · vertex/pixel pipeline OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
+            return $"D3D12 готов · {adapterMode} · GPU buffer roundtrip OK · compute shader OK · vertex/pixel pipeline OK · texture upload/sampling OK · рендер/readback OK · RGBA {red},{green},{blue},{alpha}";
         }
         catch (DllNotFoundException)
         {

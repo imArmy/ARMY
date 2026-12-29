@@ -140,10 +140,10 @@ int main()
     uint32_t triangleCorner = 0;
     const int32_t triangleResult = ArmyNative_RenderTriangleAndReadback(
         context, 128, 128, 10000, &triangleCenter, &triangleCorner);
-    ArmyNative_DestroyBuffer(uploadBuffer);
-    ArmyNative_DestroyContext(context);
     if (triangleResult != 0)
     {
+        ArmyNative_DestroyBuffer(uploadBuffer);
+        ArmyNative_DestroyContext(context);
         std::cerr << "D3D12 vertex/pixel shader triangle render failed: " << triangleResult << "\n";
         return 11;
     }
@@ -168,6 +168,38 @@ int main()
     std::cout << "Triangle pixel verification passed: center=0x" << std::hex
               << triangleCenter << " corner=0x" << triangleCorner << "\n";
 
+    const uint8_t testTextureRgba[16] =
+    {
+        255, 0, 0, 255,   0, 255, 0, 255,
+        0, 0, 255, 255,   255, 255, 0, 255
+    };
+    uint32_t textureQuadrants[4]{};
+    const int32_t textureResult = ArmyNative_RenderTextureAndReadback(
+        context, testTextureRgba, 2, 2, 64, 64, 10000, textureQuadrants);
+    ArmyNative_DestroyBuffer(uploadBuffer);
+    ArmyNative_DestroyContext(context);
+    if (textureResult != 0)
+    {
+        std::cerr << "D3D12 texture upload/sampling/readback failed: " << textureResult << "\n";
+        return 13;
+    }
+
+    const uint32_t expectedTextureQuadrants[4] =
+    {
+        0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFF00FFFFu
+    };
+    for (uint32_t index = 0; index < 4; ++index)
+    {
+        if (textureQuadrants[index] != expectedTextureQuadrants[index])
+        {
+            std::cerr << "D3D12 texture sample mismatch at quadrant " << index
+                      << ": got 0x" << std::hex << textureQuadrants[index]
+                      << " expected 0x" << expectedTextureQuadrants[index] << "\n";
+            return 14;
+        }
+    }
+    std::cout << "Texture SRV sampling verified: TL/TR/BL/BR RGBA8 pixels match.\n";
+
     const uint8_t red = static_cast<uint8_t>(firstPixel & 0xFFu);
     const uint8_t green = static_cast<uint8_t>((firstPixel >> 8) & 0xFFu);
     const uint8_t blue = static_cast<uint8_t>((firstPixel >> 16) & 0xFFu);
@@ -177,9 +209,9 @@ int main()
     {
         std::cerr << "D3D12 readback pixel did not match the requested clear color: 0x"
                   << std::hex << firstPixel << "\n";
-        return 13;
+        return 15;
     }
 
-    std::cout << "ARMY Native GPU ABI, buffer transfer, compute shader, vertex/pixel graphics pipeline, triangle rasterization and readback tests passed.\n";
+    std::cout << "ARMY Native GPU ABI, buffer transfer, compute shader, vertex/pixel graphics pipeline, texture upload/sampling, rasterization and readback tests passed.\n";
     return 0;
 }

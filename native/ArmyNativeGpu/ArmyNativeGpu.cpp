@@ -1313,3 +1313,456 @@ float4 main() : SV_Target0
         context->pendingGpuObjects.end());
     return 0;
 }
+
+
+int32_t ArmyNative_RenderTextureAndReadback(
+    ArmyNativeContext* context,
+    const uint8_t* rgbaPixels,
+    uint32_t textureWidth,
+    uint32_t textureHeight,
+    uint32_t targetWidth,
+    uint32_t targetHeight,
+    uint32_t timeoutMs,
+    uint32_t quadrantPixelsRgba[4])
+{
+    if (!context || !rgbaPixels || !quadrantPixelsRgba ||
+        textureWidth == 0 || textureHeight == 0 ||
+        textureWidth > 2048 || textureHeight > 2048 ||
+        targetWidth < 8 || targetHeight < 8 ||
+        targetWidth > 4096 || targetHeight > 4096)
+        return static_cast<int32_t>(E_INVALIDARG);
+    std::fill(quadrantPixelsRgba, quadrantPixelsRgba + 4, 0u);
+
+    const uint64_t sourceRowBytes = static_cast<uint64_t>(textureWidth) * 4u;
+    const uint64_t uploadRowPitch = (sourceRowBytes + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) &
+        ~(static_cast<uint64_t>(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) - 1u);
+    const uint64_t uploadBytes = uploadRowPitch * textureHeight;
+    if (uploadBytes > 64ull * 1024ull * 1024ull)
+        return static_cast<int32_t>(E_INVALIDARG);
+
+    const uint64_t targetRowBytes = static_cast<uint64_t>(targetWidth) * 4u;
+    const uint64_t readbackRowPitch = (targetRowBytes + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1u) &
+        ~(static_cast<uint64_t>(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) - 1u);
+    const uint64_t readbackBytes = readbackRowPitch * targetHeight;
+
+    std::lock_guard<std::mutex> guard(context->submissionMutex);
+    const uint64_t previouslyCompleted = context->fence->GetCompletedValue();
+    if (previouslyCompleted == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [previouslyCompleted](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= previouslyCompleted; }),
+        context->pendingGpuObjects.end());
+
+    static constexpr char vertexShaderSource[] = R"(
+struct VertexOutput
+{
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+};
+VertexOutput main(uint vertexId : SV_VertexID)
+{
+    static const float2 positions[3] =
+    {
+        float2(-1.0f, -1.0f),
+        float2(-1.0f,  3.0f),
+        float2( 3.0f, -1.0f)
+    };
+    static const float2 texCoords[3] =
+    {
+        float2(0.0f,  1.0f),
+        float2(0.0f, -1.0f),
+        float2(2.0f,  1.0f)
+    };
+    VertexOutput output;
+    output.position = float4(positions[vertexId], 0.0f, 1.0f);
+    output.uv = texCoords[vertexId];
+    return output;
+}
+)";
+    static constexpr char pixelShaderSource[] = R"(
+Texture2D sourceTexture : register(t0);
+SamplerState pointSampler : register(s0);
+float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
+{
+    return sourceTexture.Sample(pointSampler, uv);
+}
+)";
+
+    ComPtr<ID3DBlob> vertexShader;
+    ComPtr<ID3DBlob> pixelShader;
+    ComPtr<ID3DBlob> compilerErrors;
+    HRESULT hr = D3DCompile(
+        vertexShaderSource, sizeof(vertexShaderSource) - 1, "ArmyNativeTextureVS.hlsl",
+        nullptr, nullptr, "main", "vs_5_1", D3DCOMPILE_ENABLE_STRICTNESS, 0,
+        &vertexShader, &compilerErrors);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    compilerErrors.Reset();
+    hr = D3DCompile(
+        pixelShaderSource, sizeof(pixelShaderSource) - 1, "ArmyNativeTexturePS.hlsl",
+        nullptr, nullptr, "main", "ps_5_1", D3DCOMPILE_ENABLE_STRICTNESS, 0,
+        &pixelShader, &compilerErrors);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_DESCRIPTOR_RANGE srvRange{};
+    srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    srvRange.NumDescriptors = 1;
+    srvRange.BaseShaderRegister = 0;
+    srvRange.RegisterSpace = 0;
+    srvRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+    D3D12_ROOT_PARAMETER rootParameter{};
+    rootParameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameter.DescriptorTable.NumDescriptorRanges = 1;
+    rootParameter.DescriptorTable.pDescriptorRanges = &srvRange;
+    rootParameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+    D3D12_STATIC_SAMPLER_DESC staticSampler{};
+    staticSampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
+    staticSampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    staticSampler.MipLODBias = 0.0f;
+    staticSampler.MaxAnisotropy = 1;
+    staticSampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    staticSampler.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+    staticSampler.MinLOD = 0.0f;
+    staticSampler.MaxLOD = D3D12_FLOAT32_MAX;
+    staticSampler.ShaderRegister = 0;
+    staticSampler.RegisterSpace = 0;
+    staticSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+    D3D12_ROOT_SIGNATURE_DESC rootDescription{};
+    rootDescription.NumParameters = 1;
+    rootDescription.pParameters = &rootParameter;
+    rootDescription.NumStaticSamplers = 1;
+    rootDescription.pStaticSamplers = &staticSampler;
+    rootDescription.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+    ComPtr<ID3DBlob> serializedRoot;
+    ComPtr<ID3DBlob> rootErrors;
+    hr = D3D12SerializeRootSignature(
+        &rootDescription, D3D_ROOT_SIGNATURE_VERSION_1, &serializedRoot, &rootErrors);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    ComPtr<ID3D12RootSignature> rootSignature;
+    hr = context->device->CreateRootSignature(
+        0, serializedRoot->GetBufferPointer(), serializedRoot->GetBufferSize(),
+        IID_PPV_ARGS(&rootSignature));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineDescription{};
+    pipelineDescription.pRootSignature = rootSignature.Get();
+    pipelineDescription.VS = { vertexShader->GetBufferPointer(), vertexShader->GetBufferSize() };
+    pipelineDescription.PS = { pixelShader->GetBufferPointer(), pixelShader->GetBufferSize() };
+    pipelineDescription.BlendState.AlphaToCoverageEnable = FALSE;
+    pipelineDescription.BlendState.IndependentBlendEnable = FALSE;
+    const D3D12_RENDER_TARGET_BLEND_DESC defaultBlend =
+    {
+        FALSE, FALSE,
+        D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD,
+        D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD,
+        D3D12_LOGIC_OP_NOOP,
+        D3D12_COLOR_WRITE_ENABLE_ALL
+    };
+    for (auto& target : pipelineDescription.BlendState.RenderTarget)
+        target = defaultBlend;
+    pipelineDescription.SampleMask = UINT_MAX;
+    pipelineDescription.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pipelineDescription.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pipelineDescription.RasterizerState.FrontCounterClockwise = FALSE;
+    pipelineDescription.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
+    pipelineDescription.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+    pipelineDescription.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
+    pipelineDescription.RasterizerState.DepthClipEnable = TRUE;
+    pipelineDescription.RasterizerState.MultisampleEnable = FALSE;
+    pipelineDescription.RasterizerState.AntialiasedLineEnable = FALSE;
+    pipelineDescription.RasterizerState.ForcedSampleCount = 0;
+    pipelineDescription.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+    pipelineDescription.DepthStencilState.DepthEnable = FALSE;
+    pipelineDescription.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    pipelineDescription.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    pipelineDescription.DepthStencilState.StencilEnable = FALSE;
+    pipelineDescription.InputLayout = { nullptr, 0 };
+    pipelineDescription.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pipelineDescription.NumRenderTargets = 1;
+    pipelineDescription.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipelineDescription.SampleDesc.Count = 1;
+
+    ComPtr<ID3D12PipelineState> pipelineState;
+    hr = context->device->CreateGraphicsPipelineState(&pipelineDescription, IID_PPV_ARGS(&pipelineState));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_HEAP_PROPERTIES defaultHeap{};
+    defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    defaultHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    defaultHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    defaultHeap.CreationNodeMask = 1;
+    defaultHeap.VisibleNodeMask = 1;
+
+    D3D12_RESOURCE_DESC textureDescription{};
+    textureDescription.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    textureDescription.Width = textureWidth;
+    textureDescription.Height = textureHeight;
+    textureDescription.DepthOrArraySize = 1;
+    textureDescription.MipLevels = 1;
+    textureDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    textureDescription.SampleDesc.Count = 1;
+    textureDescription.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    textureDescription.Flags = D3D12_RESOURCE_FLAG_NONE;
+
+    ComPtr<ID3D12Resource> texture;
+    hr = context->device->CreateCommittedResource(
+        &defaultHeap, D3D12_HEAP_FLAG_NONE, &textureDescription,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_HEAP_PROPERTIES uploadHeap{};
+    uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    uploadHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    uploadHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    uploadHeap.CreationNodeMask = 1;
+    uploadHeap.VisibleNodeMask = 1;
+
+    D3D12_RESOURCE_DESC uploadDescription{};
+    uploadDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    uploadDescription.Width = uploadBytes;
+    uploadDescription.Height = 1;
+    uploadDescription.DepthOrArraySize = 1;
+    uploadDescription.MipLevels = 1;
+    uploadDescription.SampleDesc.Count = 1;
+    uploadDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+    ComPtr<ID3D12Resource> uploadBuffer;
+    hr = context->device->CreateCommittedResource(
+        &uploadHeap, D3D12_HEAP_FLAG_NONE, &uploadDescription,
+        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&uploadBuffer));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_RANGE noRead{ 0, 0 };
+    void* uploadMapped = nullptr;
+    hr = uploadBuffer->Map(0, &noRead, &uploadMapped);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    for (uint32_t row = 0; row < textureHeight; ++row)
+    {
+        auto* destination = static_cast<uint8_t*>(uploadMapped) + static_cast<size_t>(row) * static_cast<size_t>(uploadRowPitch);
+        const auto* source = rgbaPixels + static_cast<size_t>(row) * static_cast<size_t>(sourceRowBytes);
+        std::memcpy(destination, source, static_cast<size_t>(sourceRowBytes));
+    }
+    D3D12_RANGE uploadWritten{ 0, static_cast<SIZE_T>(uploadBytes) };
+    uploadBuffer->Unmap(0, &uploadWritten);
+
+    D3D12_DESCRIPTOR_HEAP_DESC srvHeapDescription{};
+    srvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    srvHeapDescription.NumDescriptors = 1;
+    srvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    ComPtr<ID3D12DescriptorHeap> srvHeap;
+    hr = context->device->CreateDescriptorHeap(&srvHeapDescription, IID_PPV_ARGS(&srvHeap));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC srvDescription{};
+    srvDescription.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srvDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    srvDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    srvDescription.Texture2D.MostDetailedMip = 0;
+    srvDescription.Texture2D.MipLevels = 1;
+    srvDescription.Texture2D.PlaneSlice = 0;
+    srvDescription.Texture2D.ResourceMinLODClamp = 0.0f;
+    context->device->CreateShaderResourceView(
+        texture.Get(), &srvDescription, srvHeap->GetCPUDescriptorHandleForHeapStart());
+
+    D3D12_RESOURCE_DESC targetDescription = textureDescription;
+    targetDescription.Width = targetWidth;
+    targetDescription.Height = targetHeight;
+    targetDescription.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    D3D12_CLEAR_VALUE optimizedClear{};
+    optimizedClear.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    std::copy(clearColor, clearColor + 4, optimizedClear.Color);
+
+    ComPtr<ID3D12Resource> renderTarget;
+    hr = context->device->CreateCommittedResource(
+        &defaultHeap, D3D12_HEAP_FLAG_NONE, &targetDescription,
+        D3D12_RESOURCE_STATE_COMMON, &optimizedClear, IID_PPV_ARGS(&renderTarget));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDescription{};
+    rtvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    rtvHeapDescription.NumDescriptors = 1;
+    rtvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+    ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    hr = context->device->CreateDescriptorHeap(&rtvHeapDescription, IID_PPV_ARGS(&rtvHeap));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    const auto rtvHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    context->device->CreateRenderTargetView(renderTarget.Get(), nullptr, rtvHandle);
+
+    D3D12_HEAP_PROPERTIES readbackHeap{};
+    readbackHeap.Type = D3D12_HEAP_TYPE_READBACK;
+    readbackHeap.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    readbackHeap.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    readbackHeap.CreationNodeMask = 1;
+    readbackHeap.VisibleNodeMask = 1;
+
+    D3D12_RESOURCE_DESC readbackDescription{};
+    readbackDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    readbackDescription.Width = readbackBytes;
+    readbackDescription.Height = 1;
+    readbackDescription.DepthOrArraySize = 1;
+    readbackDescription.MipLevels = 1;
+    readbackDescription.SampleDesc.Count = 1;
+    readbackDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+
+    ComPtr<ID3D12Resource> readback;
+    hr = context->device->CreateCommittedResource(
+        &readbackHeap, D3D12_HEAP_FLAG_NONE, &readbackDescription,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback));
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    hr = context->allocator->Reset();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    hr = context->commandList->Reset(context->allocator.Get(), pipelineState.Get());
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    D3D12_TEXTURE_COPY_LOCATION uploadLocation{};
+    uploadLocation.pResource = uploadBuffer.Get();
+    uploadLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    uploadLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uploadLocation.PlacedFootprint.Footprint.Width = textureWidth;
+    uploadLocation.PlacedFootprint.Footprint.Height = textureHeight;
+    uploadLocation.PlacedFootprint.Footprint.Depth = 1;
+    uploadLocation.PlacedFootprint.Footprint.RowPitch = static_cast<UINT>(uploadRowPitch);
+    D3D12_TEXTURE_COPY_LOCATION textureLocation{};
+    textureLocation.pResource = texture.Get();
+    textureLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    textureLocation.SubresourceIndex = 0;
+    context->commandList->CopyTextureRegion(&textureLocation, 0, 0, 0, &uploadLocation, nullptr);
+
+    D3D12_RESOURCE_BARRIER textureBarrier{};
+    textureBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    textureBarrier.Transition.pResource = texture.Get();
+    textureBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    textureBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    textureBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    context->commandList->ResourceBarrier(1, &textureBarrier);
+
+    D3D12_RESOURCE_BARRIER targetBarrier{};
+    targetBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    targetBarrier.Transition.pResource = renderTarget.Get();
+    targetBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    targetBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+    targetBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    context->commandList->ResourceBarrier(1, &targetBarrier);
+
+    context->commandList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
+    context->commandList->ClearRenderTargetView(rtvHandle, clearColor, 0, nullptr);
+    D3D12_VIEWPORT viewport{ 0.0f, 0.0f, static_cast<float>(targetWidth), static_cast<float>(targetHeight), 0.0f, 1.0f };
+    D3D12_RECT scissor{ 0, 0, static_cast<LONG>(targetWidth), static_cast<LONG>(targetHeight) };
+    context->commandList->RSSetViewports(1, &viewport);
+    context->commandList->RSSetScissorRects(1, &scissor);
+    context->commandList->SetGraphicsRootSignature(rootSignature.Get());
+    ID3D12DescriptorHeap* descriptorHeaps[] = { srvHeap.Get() };
+    context->commandList->SetDescriptorHeaps(1, descriptorHeaps);
+    context->commandList->SetGraphicsRootDescriptorTable(
+        0, srvHeap->GetGPUDescriptorHandleForHeapStart());
+    context->commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->commandList->DrawInstanced(3, 1, 0, 0);
+
+    targetBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    targetBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    context->commandList->ResourceBarrier(1, &targetBarrier);
+
+    D3D12_TEXTURE_COPY_LOCATION targetLocation{};
+    targetLocation.pResource = renderTarget.Get();
+    targetLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    targetLocation.SubresourceIndex = 0;
+    D3D12_TEXTURE_COPY_LOCATION readbackLocation{};
+    readbackLocation.pResource = readback.Get();
+    readbackLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    readbackLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    readbackLocation.PlacedFootprint.Footprint.Width = targetWidth;
+    readbackLocation.PlacedFootprint.Footprint.Height = targetHeight;
+    readbackLocation.PlacedFootprint.Footprint.Depth = 1;
+    readbackLocation.PlacedFootprint.Footprint.RowPitch = static_cast<UINT>(readbackRowPitch);
+    context->commandList->CopyTextureRegion(&readbackLocation, 0, 0, 0, &targetLocation, nullptr);
+
+    hr = context->commandList->Close();
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    ID3D12CommandList* commandLists[] = { context->commandList.Get() };
+    context->queue->ExecuteCommandLists(1, commandLists);
+
+    const uint64_t fenceValue = context->nextFenceValue++;
+    hr = context->queue->Signal(context->fence.Get(), fenceValue);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+
+    try
+    {
+        ArmyNativePendingGpuObjects pending{};
+        pending.fenceValue = fenceValue;
+        pending.renderTarget = renderTarget;
+        pending.readback = readback;
+        pending.rtvHeap = rtvHeap;
+        pending.uploadBuffer = uploadBuffer;
+        pending.defaultBuffer = texture;
+        pending.shaderDescriptorHeap = srvHeap;
+        pending.rootSignature = rootSignature;
+        pending.pipelineState = pipelineState;
+        context->pendingGpuObjects.push_back(std::move(pending));
+    }
+    catch (...)
+    {
+        if (SUCCEEDED(context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+        return static_cast<int32_t>(E_OUTOFMEMORY);
+    }
+
+    if (context->fence->GetCompletedValue() < fenceValue)
+    {
+        if (!ResetEvent(context->fenceEvent))
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        hr = context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent);
+        if (FAILED(hr)) return static_cast<int32_t>(hr);
+        const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
+        if (waitResult == WAIT_TIMEOUT)
+            return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+        if (waitResult != WAIT_OBJECT_0)
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
+    }
+
+    const uint64_t completed = context->fence->GetCompletedValue();
+    if (completed == UINT64_MAX)
+        return static_cast<int32_t>(context->device->GetDeviceRemovedReason());
+
+    D3D12_RANGE readRange{ 0, static_cast<SIZE_T>(readbackBytes) };
+    void* mapped = nullptr;
+    hr = readback->Map(0, &readRange, &mapped);
+    if (FAILED(hr)) return static_cast<int32_t>(hr);
+    const auto* pixels = static_cast<const uint8_t*>(mapped);
+    const uint32_t sampleX[2] = { targetWidth / 4u, (targetWidth * 3u) / 4u };
+    const uint32_t sampleY[2] = { targetHeight / 4u, (targetHeight * 3u) / 4u };
+    for (uint32_t y = 0; y < 2; ++y)
+    {
+        for (uint32_t x = 0; x < 2; ++x)
+        {
+            const auto* value = pixels +
+                static_cast<size_t>(sampleY[y]) * static_cast<size_t>(readbackRowPitch) +
+                static_cast<size_t>(sampleX[x]) * 4u;
+            quadrantPixelsRgba[y * 2u + x] =
+                static_cast<uint32_t>(value[0]) |
+                (static_cast<uint32_t>(value[1]) << 8) |
+                (static_cast<uint32_t>(value[2]) << 16) |
+                (static_cast<uint32_t>(value[3]) << 24);
+        }
+    }
+    D3D12_RANGE noWrite{ 0, 0 };
+    readback->Unmap(0, &noWrite);
+
+    context->pendingGpuObjects.erase(
+        std::remove_if(context->pendingGpuObjects.begin(), context->pendingGpuObjects.end(),
+            [completed](const ArmyNativePendingGpuObjects& item) { return item.fenceValue <= completed; }),
+        context->pendingGpuObjects.end());
+    return 0;
+}
