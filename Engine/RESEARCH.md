@@ -1,32 +1,47 @@
-# Vodka Continued technical review
+# ARMY Native — engineering notes
 
-## Findings
+This document tracks the engineering boundaries of the in-house ARMY Native implementation. It describes current code, not promises of compatibility.
 
-The current ARMY integration pins Vodka Continued 1.1.3 Stable. The upstream 1.1.3 release describes its Native renderer as experimental and disabled by default. The release notes also document shader preparation before the first Native launch and state that Radeon Native support was disabled in that release because of GPU hangs.
+## Current implementation
 
-Vodka Continued 1.1.4 Beta 3 is a pre-release, not a stable replacement. It makes Native the default for new RTX installations, but its own release notes say that Native can use about 0.4 GB more VRAM than Legacy and that 8 GB cards may be better served by Legacy. Its published performance comparison was performed on one RTX 4070 SUPER system; AMD, Intel and 8 GB cards were not tested.
+- The Windows launcher and Core expose a backend contract. The only registered backend is ARMY Native, which deliberately refuses game launch until the required subsystems are complete.
+- The native C++ GPU module creates DXGI/D3D12 devices and queues, allocates host GPU buffers, uploads data, performs resource transitions and bounded buffer copies, and reads results back with fence synchronization.
+- Automated native diagnostics compile and execute built-in HLSL compute and graphics shaders, render a test triangle, upload/sample a simple RGBA8 texture, and validate readback.
+- Managed guest-command validation checks resource handles and lifetimes, state transitions, copy bounds, dispatch dimensions and draw/target constraints.
+- The PM4 parser currently validates bounded Type-0, Type-2 and Type-3 packet framing. It does not interpret the target console's packet semantics.
+- Experimental guest foundations include AMD64 PE32+ inspection/mapping, import/export inspection, a bounded guest-memory model, a fail-closed subset interpreter and a controlled guest-service dispatch extension point.
 
-**ARMY decision:** keep the pinned 1.1.3 Stable / Legacy path as the safe default for the current 8 GB RTX 5060 Ti system. Research and test Native separately. Do not silently switch the user's working runtime to a beta.
+## Not implemented
 
-## Subsystems to study
+- A verified parser/loader for the target game container and all of its modules.
+- A complete AMD64 instruction set, SIMD/FPU, exceptions, interrupts, thread scheduling and the required platform ABI.
+- The Xbox system services actually required by the game.
+- Full guest GPU packet semantics, guest virtual-memory mapping, resource descriptors and pipeline state.
+- Guest shader translation, real game Draw/Dispatch execution, swapchain/presentation and game-frame rendering.
+- Integrated keyboard/mouse/gamepad input, audio and storage services.
+- End-to-end game launch and compatibility.
 
-| Upstream area | Responsibility | ARMY direction |
-| --- | --- | --- |
-| apps/larp | CLI, runtime entry points and launch flow | Keep the external backend behind an ARMY interface first |
-| crates/larp-hle | High-level emulation and game/OS services | Audit boundaries and dependencies before any port |
-| crates/larp-gpu | GPU host, draw work, pipelines, resource handling and shader replacement | Long-term graphics subsystem candidate; very high-risk area |
-| crates/larp-shader | Shader translation, IR and code emission | Isolate and test independently; preserve upstream notices if code is reused |
-| crates/larp-ultrawide | Display aspect and ultrawide support | Optional display subsystem |
-| shaders/replace | Replacement shader sources and related metadata | Treat as versioned data paired with the matching runtime |
+## GPU implementation boundary
 
-## Important engineering constraints
+The built-in compute shader, triangle and texture-sampling paths are diagnostic workloads owned by ARMY. They validate that the host D3D12 device can execute known test commands. They do not execute guest shader bytecode and must not be described as a game renderer.
 
-1. A launcher/backend adapter is not itself a compatibility engine. The hard work is GPU command translation, resource lifetime, shader translation and OS/game service behavior.
-2. A shader cache or precompile pass does not prove that every in-game pipeline is ready; the game can still compile shaders dynamically.
-3. DLSS, FSR, XeSS and frame generation are integrations, not universal switches. A library being installed does not guarantee that the current game build or GPU can use it.
-4. Any comparison must use the same game build, scene, resolution, quality settings and driver. Record native FPS, 1% lows, VRAM, system RAM and crash logs.
-5. The current ARMY project is a .NET 8 WPF launcher. A future low-level renderer will likely need a separate native/Rust or C++ component and a stable IPC/ABI boundary; it should not be hidden inside UI event handlers.
+The managed command translator can represent and validate command categories such as buffer operations, Draw and Dispatch. Translation coverage and validation tests do not by themselves mean the native backend can execute guest Draw/Dispatch. Guest shader modules, descriptor heaps, root-signature mapping, vertex/index streams, render-target bindings and pipeline-state translation are still required.
 
-## Source and licensing
+## Engineering priorities
 
-Vodka Continued is a separately maintained project and its release is explicitly marked as GPL-3.0-or-later. ARMY must keep third-party attribution and license notices. If source code is reused or modified, the corresponding source and GPL obligations must be respected. The initial ARMY Engine contracts in this repository are original interface definitions and do not claim to implement the upstream renderer.
+1. Confirm the exact container and executable formats of a legally obtained target build using read-only inspection.
+2. Expand the loader and guest memory model against synthetic fixtures and verified format evidence.
+3. Implement only platform services whose interfaces and behavior are established by evidence.
+4. Define guest GPU resources, descriptors, states and command semantics before adding execution.
+5. Build shader translation and pipeline creation with deterministic conformance tests.
+6. Add presentation, input, audio and storage integration.
+7. Keep the game-launch gate closed until an end-to-end test demonstrates a real supported path.
+
+## Accuracy rules
+
+- A successful CI build is not proof of game compatibility.
+- A D3D12 device is not a game renderer.
+- A built-in test triangle is not a translated guest draw call.
+- A packet-framing parser is not a console command processor.
+- A partial PE mapper/interpreter is not a complete console loader or CPU.
+- Never report FPS, DLSS, upscaling or game launch as working without reproducible end-to-end tests.

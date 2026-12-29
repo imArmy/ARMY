@@ -18,17 +18,13 @@ All trademarks, logos, names, artwork, characters, audio, software, and other pr
 
 ARMY does not include, host, or distribute GTA VI game files or proprietary Rockstar assets. ARMY does not provide a game license, bypass DRM, defeat access controls, or circumvent technical protections. Users must obtain the supported game files legally and comply with applicable terms and laws.
 
-The runtime integration is intended for supported Xbox Series game files. It does not turn an unsupported game build into a supported one and does not imply an official Rockstar PC release.
+The ARMY Native engine is an experimental effort to inspect and eventually support legally obtained Xbox Series game packages. The current build performs limited metadata inspection only; it does not launch GTA VI or turn an unsupported game build into a supported one, and it does not imply an official Rockstar PC release.
 
-## Third-party runtime
+## Historical third-party runtime notice
 
-### Scope of the third-party runtime
+Earlier ARMY prototypes evaluated **Vodka Continued 1.1.3 Stable** as a separate compatibility backend. That integration has been removed from the current native-engine branch: the launcher no longer downloads, installs, configures, or launches Vodka, and the engine registry contains only the non-launchable ARMY Native backend.
 
-The current experimental integration uses **Vodka Continued 1.1.3 Stable** as a separate compatibility backend, not as the ARMY launcher or the ARMY project engine. It is used for a limited set of backend responsibilities: (1) the compatibility/translation layer required to attempt to run supported Xbox Series game files on Windows, (2) launching the supported game build, and (3) its own shader-preparation and runtime shader-compilation pipeline. These functions are currently delegated to the third-party backend; ARMY does not claim to have independently implemented console-to-Windows game compatibility.
-
-The ARMY project's own code provides the desktop interface, hardware detection, game-folder and executable discovery, settings and profile management, orchestration of the setup and shader-preparation workflow, save workspace, backups and local diagnostics. This is the boundary between ARMY-developed functionality and the external compatibility backend; it is not a claim that the current build has its own replacement for the backend's game-translation technology.
-
-Vodka Continued is not developed, owned, or maintained by ARMY, Rockstar Games, or Take-Two Interactive. When runtime setup is requested, ARMY downloads it from its official upstream release host, verifies the archive against the SHA-256 checksum published with that release, and manages its setup and launch through the ARMY interface. The component remains under its authors' **GPL-3.0-or-later** license; its source, copyright notices and license are maintained by its authors at the upstream project. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+No Vodka executable or runtime package is included in the current ARMY distribution. This historical notice is retained for provenance and to clarify that ARMY does not own or maintain the upstream project. Vodka Continued and its source remain the property of their respective authors and are licensed by them under **GPL-3.0-or-later**. This notice does not modify the upstream license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ARMY's own source code and interface are independent and separately licensed under MIT.
 

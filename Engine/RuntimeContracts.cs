@@ -1,6 +1,3 @@
-using System.IO;
-using System.Diagnostics;
-
 namespace ARMY.Engine;
 
 public enum RuntimeBackendStatus
@@ -51,67 +48,6 @@ public interface IRuntimeBackend
     RuntimeBackendLaunchSpec CreateLaunchSpec(RuntimeLaunchRequest request);
 }
 
-public sealed class VodkaContinuedBackend : IRuntimeBackend
-{
-    public RuntimeBackendDescriptor Descriptor { get; } = new(
-        "vodka-continued",
-        "Vodka Continued",
-        RuntimeBackendStatus.Ready,
-        IsThirdParty: true,
-        Attribution: "Vodka Continued contributors; GPL-3.0-or-later");
-
-    public RuntimePreflightResult Inspect(RuntimeLaunchRequest request)
-    {
-        var errors = new List<string>();
-        var warnings = new List<string>();
-
-        if (string.IsNullOrWhiteSpace(request.GameExecutable) || !File.Exists(request.GameExecutable))
-            errors.Add("The selected game executable does not exist.");
-
-        if (request.ConsoleProfile is not ("series-s" or "series-x"))
-            errors.Add("The console profile must be series-s or series-x.");
-
-        if (request.Renderer != RuntimeRenderer.Legacy)
-            errors.Add("The pinned stable compatibility backend does not expose a Native renderer switch.");
-
-        if (string.IsNullOrWhiteSpace(request.RuntimeDirectory) || !Directory.Exists(request.RuntimeDirectory))
-        {
-            errors.Add("The compatibility runtime directory does not exist.");
-        }
-        else
-        {
-            var cli = Path.Combine(request.RuntimeDirectory, "vodka-continued.exe");
-            var launcher = Path.Combine(request.RuntimeDirectory, "vodka-continued-launcher.exe");
-            if (!File.Exists(cli))
-                errors.Add("The compatibility runtime CLI is missing: " + cli);
-            if (!File.Exists(launcher))
-                errors.Add("The compatibility runtime launcher is missing: " + launcher);
-        }
-
-        return new RuntimePreflightResult(errors.Count == 0, errors, warnings);
-    }
-
-    public RuntimeBackendLaunchSpec CreateLaunchSpec(RuntimeLaunchRequest request)
-    {
-        var check = Inspect(request);
-        if (!check.IsReady)
-            throw new InvalidOperationException(string.Join(Environment.NewLine, check.Errors));
-
-        var runtimeDirectory = Path.GetFullPath(request.RuntimeDirectory);
-        return new RuntimeBackendLaunchSpec(
-            Path.Combine(runtimeDirectory, "vodka-continued.exe"),
-            runtimeDirectory,
-            new[]
-            {
-                "run",
-                Path.GetFullPath(request.GameExecutable),
-                "--execute",
-                "--console",
-                request.ConsoleProfile
-            });
-    }
-}
-
 /// <summary>
 /// Registry of launch backends. ARMY Native remains explicitly non-launchable
 /// until its own compatibility and graphics implementations exist and pass tests.
@@ -124,7 +60,6 @@ public sealed class RuntimeBackendRegistry
     {
         _backends = (backends ?? new IRuntimeBackend[]
         {
-            new VodkaContinuedBackend(),
             new ArmyNativeBackend()
         }).ToArray();
     }
