@@ -21,6 +21,11 @@ ARMY Engine развивается отдельно от интерфейса л
 - **Not implemented:** Xbox GPU packet decoding, translation of guest commands into D3D12 commands, guest virtual-memory mapping, full texture/format coverage, shader ISA translation, presentation/swapchain integration or game compatibility.
 - The validator is a safety boundary for future command translation; it does not submit the validated stream to the GPU.
 
+### AMD64 guest CPU execution (experimental foundation)
+
+- **Implemented:** a fail-closed interpreter for NOP, REX.W `MOV reg, imm64` and RET, plus a bounded run loop that stops on the guest return sentinel, the first unsupported/faulting instruction, or an instruction budget (maximum 1,000,000).
+- **Not implemented:** a complete x64 ISA, ModRM/SIB memory operands, arithmetic/flags, SIMD/FPU, exceptions, interrupts, syscalls, thread scheduling or execution of the target game. This is a deterministic interpreter test foundation, not a usable game CPU.
+
 ### AMD PM4 packet framing (experimental parser slice)
 
 - **Implemented:** bounded structural decoding of Type-0, Type-2 and Type-3 packet framing, with payload-length checks, stream-size limits and rejection of reserved Type-1 packets.
