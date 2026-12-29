@@ -56,7 +56,7 @@
 
 - Создана модель AMD64 integer register context (RIP/RSP/RFLAGS и general-purpose registers).
 - Добавлена подготовка начального guest thread stack по Windows x64 ABI: RCX/RDX/R8/R9, 32-byte shadow space, дополнительные integer arguments на стеке и проверка executable entry point.
-- Расширен fail-closed AMD64 interpreter: NOP, выбранные REX.W MOV, register-only ADD/SUB/XOR/CMP/TEST, часть immediate arithmetic, PUSH/POP и immediate PUSH, LEAVE, короткие и near JZ/JNZ/JMP, relative CALL и RET/RET imm16. Все цели переходов проверяются на execute-доступ; memory operands и неподдерживаемые инструкции отклоняются. Это всё ещё лишь малая часть AMD64.
+- Расширен fail-closed AMD64 interpreter: NOP, выбранные REX.W MOV, register-only ADD/SUB/XOR/CMP/TEST, часть immediate arithmetic, stack-relative/SIB/displacement MOV и LEA, PUSH/POP и immediate PUSH, LEAVE, короткие и near JZ/JNZ/JMP, relative CALL и RET/RET imm16. Все цели переходов проверяются на execute-доступ; memory operands и неподдерживаемые инструкции отклоняются. Это всё ещё лишь малая часть AMD64.
 - Добавлен bounded run loop: выполняет последовательность поддерживаемых инструкций до return sentinel, ошибки или исчерпания заданного лимита (максимум 1 000 000 инструкций).
 - Добавлен экспериментальный сквозной `GuestPeExecutionPipeline`: PE mapping → import inspection/binding → Windows x64 thread bootstrap → bounded CPU run; гостевой стек и образ освобождаются после выполнения/ошибки, а существующие выделения памяти сохраняются.
 - Это только тестируемое начало исполнения: полноценная x64 ISA, ModRM/SIB адресация, arithmetic/flags, SIMD/FPU, исключения, системные вызовы, переключение потоков и реальный игровой код пока не поддерживаются.
