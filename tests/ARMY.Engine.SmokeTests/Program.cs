@@ -1449,6 +1449,52 @@ var checks = new List<(string Name, Action Run)>
         Assert(result.Errors.Count == 0,
             "The minimal no-import guest image should complete without setup errors.");
     }),
+    ("Dispatch registered Windows x64 guest services with register and stack arguments", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var service = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-service");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+
+        memory.Write(code, new byte[] { 0xFF, 0xD0, 0xC3 }); // CALL RAX; RET
+        memory.Write(service, new byte[] { 0x0F, 0x0B }); // UD2 if dispatch is not installed.
+        var initialRsp = stack + GuestAddressSpace.PageSize - 0x80;
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.WriteUInt64(initialRsp + 0x20, 11); // Fifth argument at callee RSP+0x28.
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        memory.Protect(service, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var dispatcher = new GuestServiceDispatcher();
+        Assert(dispatcher.Register(service, call =>
+            new GuestServiceResponse(call.GetArgument(0) + call.GetArgument(1) + call.GetArgument(4))),
+            "The guest service entry point should register.");
+        Assert(!dispatcher.Register(service, _ => new GuestServiceResponse(0)),
+            "A duplicate guest service entry point must be rejected.");
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext
+            {
+                Rip = code,
+                Rsp = initialRsp,
+                Rax = service,
+                Rcx = 5,
+                Rdx = 7
+            },
+            8,
+            dispatcher);
+
+        Assert(result.Success && result.InstructionsExecuted == 3 &&
+               result.Context.Rax == 23,
+            "The guest service should receive RCX/RDX and the fifth stack argument, then return RAX.");
+        Assert(result.Context.Rip == GuestThreadContext.ReturnSentinel &&
+               result.Context.Rsp == initialRsp + sizeof(ulong),
+            "The guest service dispatch must pop the guest return address and preserve the caller stack.");
+        Assert(dispatcher.Unregister(service) && dispatcher.RegisteredServiceCount == 0,
+            "The guest service should unregister cleanly.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
