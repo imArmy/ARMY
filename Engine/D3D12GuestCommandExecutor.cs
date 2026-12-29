@@ -52,6 +52,8 @@ public static class D3D12GuestCommandExecutor
         var capacities = new Dictionary<uint, List<ulong>>();
         foreach (var command in plan.Commands)
         {
+            if (command is null)
+                return new[] { "The translated command plan contains a null command." };
             if (command.Kind != D3D12PlannedCommandKind.CreateBuffer)
                 continue;
             if (!capacities.TryGetValue(command.Resource, out var resourceCapacities))
@@ -90,8 +92,8 @@ public static class D3D12GuestCommandExecutor
     /// </summary>
     public static IReadOnlyList<string> ValidatePlan(D3D12TranslationResult plan)
     {
-        if (plan is null || !plan.IsValid)
-            return new[] { "A valid translated command plan is required." };
+        if (plan is null || !plan.IsValid || plan.Commands is null)
+            return new[] { "A valid translated command plan with a command list is required." };
 
         var guestCommands = new List<GuestGpuCommand>(plan.Commands.Count);
         foreach (var command in plan.Commands)
