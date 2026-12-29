@@ -259,6 +259,7 @@ void ArmyNative_DestroyContext(ArmyNativeContext* context)
     {
         const uint64_t flushValue = context->nextFenceValue++;
         if (SUCCEEDED(context->queue->Signal(context->fence.Get(), flushValue)) &&
+            ResetEvent(context->fenceEvent) &&
             SUCCEEDED(context->fence->SetEventOnCompletion(flushValue, context->fenceEvent)))
             WaitForSingleObject(context->fenceEvent, INFINITE);
     }
@@ -366,7 +367,11 @@ int32_t ArmyNative_SubmitEmptyFrame(ArmyNativeContext* context, uint32_t timeout
         if (FAILED(hr)) return static_cast<int32_t>(hr);
         const DWORD waitResult = WaitForSingleObject(context->fenceEvent, timeoutMs);
         if (waitResult == WAIT_TIMEOUT) return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
-        if (waitResult != WAIT_OBJECT_0) return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        if (waitResult != WAIT_OBJECT_0)
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
     }
 
     *completedFenceValue = context->fence->GetCompletedValue();
@@ -521,7 +526,16 @@ int32_t ArmyNative_RenderClearAndReadback(
 
     // Keep every object referenced by the submitted command list alive even if the
     // caller's bounded wait times out. They are released after a later fence completes.
-    context->pendingGpuObjects.push_back({ fenceValue, renderTarget, readback, rtvHeap });
+    try
+    {
+        context->pendingGpuObjects.push_back({ fenceValue, renderTarget, readback, rtvHeap });
+    }
+    catch (...)
+    {
+        if (SUCCEEDED(context->fence->SetEventOnCompletion(fenceValue, context->fenceEvent)))
+            WaitForSingleObject(context->fenceEvent, INFINITE);
+        return static_cast<int32_t>(E_OUTOFMEMORY);
+    }
 
     if (context->fence->GetCompletedValue() < fenceValue)
     {
@@ -533,7 +547,10 @@ int32_t ArmyNative_RenderClearAndReadback(
         if (waitResult == WAIT_TIMEOUT)
             return static_cast<int32_t>(HRESULT_FROM_WIN32(WAIT_TIMEOUT));
         if (waitResult != WAIT_OBJECT_0)
-            return static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()));
+        {
+            const DWORD error = GetLastError();
+            return static_cast<int32_t>(error ? HRESULT_FROM_WIN32(error) : E_FAIL);
+        }
     }
 
     const uint64_t completed = context->fence->GetCompletedValue();
