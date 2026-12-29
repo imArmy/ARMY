@@ -58,7 +58,7 @@ The runtime may still compile shaders the first time a particular effect or scen
 
 ## Shader preparation modes
 
-ARMY currently uses the runtime's documented **Full** mode and passes the same automatically selected console profile to both preparation and gameplay. For systems with up to 8.5 GB dedicated VRAM or 16 GB RAM, it chooses the lower-memory Series S profile; otherwise it chooses Series X. The upstream runtime also documents Balanced and Fast modes, but ARMY does not expose them yet. Keep the shader cache between launches and updates unless troubleshooting instructions say otherwise.
+ARMY chooses the runtime's documented shader mode from detected memory headroom: **Fast** below 16 GB RAM or 8 GB VRAM, **Balanced** for mid-range systems, and **Full** only at 32 GB RAM and 12 GB VRAM or more. It passes the same automatically selected console profile to both preparation and gameplay. For systems with up to 8.5 GB dedicated VRAM or 16 GB RAM, it chooses the lower-memory Series S profile; otherwise it chooses Series X. Keep the shader cache between launches and updates unless troubleshooting instructions say otherwise.
 
 ## Local data
 
