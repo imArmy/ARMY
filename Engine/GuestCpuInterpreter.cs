@@ -129,6 +129,9 @@ public sealed class GuestCpuInterpreter
             if (opcode is >= 0x50 and <= 0x5F)
                 return ExecuteStackRegister(memory, context, opcode, 0, 1);
 
+            if (IsSupported32BitOpcode(opcode))
+                return Execute32BitInstruction(memory, context, opcode, 0);
+
             if (opcode is 0x68 or 0x6A)
             {
                 var immediate = opcode == 0x6A
@@ -165,7 +168,11 @@ public sealed class GuestCpuInterpreter
                     return ExecuteStackRegister(memory, context, operation, rex, 2);
 
                 if ((rex & 0x08) == 0)
+                {
+                    if (IsSupported32BitOpcode(operation))
+                        return Execute32BitInstruction(memory, context, operation, rex);
                     return Unsupported(context, $"Unsupported AMD64 instruction prefix/opcode 0x{rex:X2} 0x{operation:X2}.");
+                }
 
                 if (operation is >= 0xB8 and <= 0xBF)
                 {
@@ -354,6 +361,194 @@ public sealed class GuestCpuInterpreter
         {
             return Unsupported(context, "Guest instruction access failed: " + ex.Message);
         }
+    }
+
+    private static bool IsSupported32BitOpcode(byte opcode) =>
+        opcode is >= 0xB8 and <= 0xBF or
+        0x89 or 0x8B or 0x8D or 0x01 or 0x03 or 0x09 or 0x0B or
+        0x21 or 0x23 or 0x29 or 0x2B or 0x31 or 0x33 or 0x39 or 0x3B or 0x85 or
+        0x81 or 0x83 or 0xC7;
+
+    private static GuestCpuStepResult Execute32BitInstruction(
+        GuestAddressSpace memory, GuestCpuContext context, byte opcode, byte rex)
+    {
+        if (opcode is >= 0xB8 and <= 0xBF)
+        {
+            var value = BitConverter.ToUInt32(memory.ReadExecutable(checked(context.Rip + (rex == 0 ? 1UL : 2UL)), sizeof(uint)), 0);
+            var register = (opcode - 0xB8) | ((rex & 0x01) != 0 ? 8 : 0);
+            var length = rex == 0 ? 5 : 6;
+            return Success(SetRegister32(context, register, value) with { Rip = checked(context.Rip + (ulong)length) }, length);
+        }
+
+        if (opcode is 0x81 or 0x83)
+        {
+            var modRm = memory.ReadExecutable(checked(context.Rip + (rex == 0 ? 1UL : 2UL)), 1)[0];
+            if ((modRm >> 6) != 3)
+                return Unsupported(context, "32-bit immediate arithmetic memory operands are not supported yet.");
+            var extension = (modRm >> 3) & 7;
+            var destination = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+            var immediateSize = opcode == 0x83 ? 1 : sizeof(uint);
+            var immediateOffset = (ulong)(rex == 0 ? 2 : 3);
+            var bytes = memory.ReadExecutable(checked(context.Rip + immediateOffset), immediateSize);
+            var immediate = opcode == 0x83
+                ? unchecked((uint)(int)(sbyte)bytes[0])
+                : BitConverter.ToUInt32(bytes, 0);
+            var left = (uint)GetRegister(context, destination);
+            var nextLength = (rex == 0 ? 2 : 3) + immediateSize;
+            var updated = context with { Rip = checked(context.Rip + (ulong)nextLength) };
+            uint result;
+            switch (extension)
+            {
+                case 0:
+                    result = unchecked(left + immediate);
+                    updated = SetRegister32(updated, destination, result) with { Rflags = AddFlags32(left, immediate, result) };
+                    break;
+                case 1:
+                    result = left | immediate;
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    break;
+                case 4:
+                    result = left & immediate;
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    break;
+                case 5:
+                    result = unchecked(left - immediate);
+                    updated = SetRegister32(updated, destination, result) with { Rflags = SubtractFlags32(left, immediate, result) };
+                    break;
+                case 6:
+                    result = left ^ immediate;
+                    updated = SetRegister32(updated, destination, result) with { Rflags = LogicFlags32(result) };
+                    break;
+                case 7:
+                    result = unchecked(left - immediate);
+                    updated = updated with { Rflags = SubtractFlags32(left, immediate, result) };
+                    break;
+                default:
+                    return Unsupported(context, $"Unsupported 32-bit immediate arithmetic extension /{extension}.");
+            }
+            return Success(updated, nextLength);
+        }
+
+        if (opcode == 0xC7)
+        {
+            var modRm = memory.ReadExecutable(checked(context.Rip + (rex == 0 ? 1UL : 2UL)), 1)[0];
+            if ((modRm >> 6) != 3 || ((modRm >> 3) & 7) != 0)
+                return Unsupported(context, "Only register-only MOV r32, imm32 is supported.");
+            var register = (modRm & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+            var immediateOffset = (ulong)(rex == 0 ? 2 : 3);
+            var value = BitConverter.ToUInt32(memory.ReadExecutable(checked(context.Rip + immediateOffset), sizeof(uint)), 0);
+            var length = rex == 0 ? 6 : 7;
+            return Success(SetRegister32(context, register, value) with { Rip = checked(context.Rip + (ulong)length) }, length);
+        }
+
+        var modRmOffset = rex == 0 ? 1UL : 2UL;
+        var modRmByte = memory.ReadExecutable(checked(context.Rip + modRmOffset), 1)[0];
+        var reg = ((modRmByte >> 3) & 7) | ((rex & 0x04) != 0 ? 8 : 0);
+        var rm = (modRmByte & 7) | ((rex & 0x01) != 0 ? 8 : 0);
+        var mod = modRmByte >> 6;
+        if (mod != 3)
+        {
+            if (opcode is not (0x89 or 0x8B or 0x8D))
+                return Unsupported(context, "32-bit arithmetic memory operands are not supported yet.");
+            var effective = DecodeEffectiveAddress(memory, context, rex, modRmByte);
+            var updatedMemory = context with { Rip = checked(context.Rip + (ulong)effective.InstructionLength) };
+            if (opcode == 0x89)
+                memory.WriteUInt32(effective.Address, (uint)GetRegister(context, reg));
+            else if (opcode == 0x8B)
+                updatedMemory = SetRegister32(updatedMemory, reg, memory.ReadUInt32(effective.Address));
+            else
+                updatedMemory = SetRegister32(updatedMemory, reg, checked((uint)effective.Address));
+            return Success(updatedMemory, effective.InstructionLength);
+        }
+
+        if (opcode == 0x8D)
+            return Unsupported(context, "LEA requires a memory addressing form.");
+
+        var left = (uint)GetRegister(context, opcode is 0x03 or 0x0B or 0x23 or 0x2B or 0x33 or 0x3B ? reg : rm);
+        var right = (uint)GetRegister(context, opcode is 0x03 or 0x0B or 0x23 or 0x2B or 0x33 or 0x3B ? rm : reg);
+        var lengthRegister = (rex == 0 ? 2 : 3);
+        var updatedRegister = context with { Rip = checked(context.Rip + (ulong)lengthRegister) };
+        switch (opcode)
+        {
+            case 0x89:
+                updatedRegister = SetRegister32(updatedRegister, rm, (uint)GetRegister(context, reg));
+                break;
+            case 0x8B:
+                updatedRegister = SetRegister32(updatedRegister, reg, (uint)GetRegister(context, rm));
+                break;
+            case 0x01:
+            case 0x03:
+            {
+                var result = unchecked(left + right);
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x01 ? rm : reg, result) with { Rflags = AddFlags32(left, right, result) };
+                break;
+            }
+            case 0x09:
+            case 0x0B:
+            {
+                var result = left | right;
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x09 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                break;
+            }
+            case 0x21:
+            case 0x23:
+            {
+                var result = left & right;
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x21 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                break;
+            }
+            case 0x29:
+            case 0x2B:
+            {
+                var result = unchecked(left - right);
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x29 ? rm : reg, result) with { Rflags = SubtractFlags32(left, right, result) };
+                break;
+            }
+            case 0x31:
+            case 0x33:
+            {
+                var result = left ^ right;
+                updatedRegister = SetRegister32(updatedRegister, opcode == 0x31 ? rm : reg, result) with { Rflags = LogicFlags32(result) };
+                break;
+            }
+            case 0x39:
+            case 0x3B:
+                updatedRegister = updatedRegister with { Rflags = SubtractFlags32(left, right, unchecked(left - right)) };
+                break;
+            case 0x85:
+                updatedRegister = updatedRegister with { Rflags = LogicFlags32(left & right) };
+                break;
+        }
+        return Success(updatedRegister, lengthRegister);
+    }
+
+    private static GuestCpuContext SetRegister32(GuestCpuContext context, int register, uint value) =>
+        SetRegister(context, register, value);
+
+    private static ulong LogicFlags32(uint result)
+    {
+        var flags = result == 0 ? ZeroFlag : 0;
+        if ((result & 0x80000000u) != 0) flags |= SignFlag;
+        if ((System.Numerics.BitOperations.PopCount((byte)result) & 1) == 0) flags |= ParityFlag;
+        return flags;
+    }
+
+    private static ulong AddFlags32(uint left, uint right, uint result)
+    {
+        var flags = LogicFlags32(result);
+        if (result < left) flags |= CarryFlag;
+        if (((left ^ result) & (right ^ result) & 0x80000000u) != 0) flags |= OverflowFlag;
+        if (((left ^ right ^ result) & 0x10u) != 0) flags |= AuxiliaryCarryFlag;
+        return flags;
+    }
+
+    private static ulong SubtractFlags32(uint left, uint right, uint result)
+    {
+        var flags = LogicFlags32(result);
+        if (left < right) flags |= CarryFlag;
+        if (((left ^ right) & (left ^ result) & 0x80000000u) != 0) flags |= OverflowFlag;
+        if (((left ^ right ^ result) & 0x10u) != 0) flags |= AuxiliaryCarryFlag;
+        return flags;
     }
 
     private readonly record struct GuestEffectiveAddress(ulong Address, int InstructionLength);
