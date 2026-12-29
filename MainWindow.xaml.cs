@@ -376,7 +376,7 @@ public partial class MainWindow : Window
     {
         foreach (var line in checksums.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            var match = Regex.Match(line, @"^\\s*([0-9a-fA-F]{64})\\s+\\*?" + Regex.Escape(fileName) + @"\\s*$");
+            var match = Regex.Match(line, @"^\s*([0-9a-fA-F]{64})\s+\*?" + Regex.Escape(fileName) + @"\s*$");
             if (match.Success) return match.Groups[1].Value.ToLowerInvariant();
         }
         return string.Empty;
