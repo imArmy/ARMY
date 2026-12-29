@@ -151,7 +151,7 @@ var checks = new List<(string Name, Action Run)>
         BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
         BitConverter.GetBytes(0x1048u).CopyTo(bytes, 0x220);
         BitConverter.GetBytes(0x104Cu).CopyTo(bytes, 0x224);
-        BitConverter.GetBytes(0x1060u).CopyTo(bytes, 0x240);
+        BitConverter.GetBytes(0x1080u).CopyTo(bytes, 0x240);
         BitConverter.GetBytes(0x1050u).CopyTo(bytes, 0x248);
         BitConverter.GetBytes((ushort)0).CopyTo(bytes, 0x24C);
         System.Text.Encoding.ASCII.GetBytes("ArmyInitialize\\0").CopyTo(bytes, 0x250);
