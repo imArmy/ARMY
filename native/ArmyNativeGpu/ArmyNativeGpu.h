@@ -74,3 +74,16 @@ ARMY_NATIVE_GPU_API int32_t ArmyNative_RenderTriangleAndReadback(
     uint32_t timeoutMs,
     uint32_t* centerPixelRgba,
     uint32_t* cornerPixelRgba);
+
+// Uploads an RGBA8 texture, samples it with a point-filtered pixel shader and
+// renders to an off-screen target. Output order: top-left, top-right,
+// bottom-left, bottom-right quadrant samples, each packed as 0xAABBGGRR.
+ARMY_NATIVE_GPU_API int32_t ArmyNative_RenderTextureAndReadback(
+    ArmyNativeContext* context,
+    const uint8_t* rgbaPixels,
+    uint32_t textureWidth,
+    uint32_t textureHeight,
+    uint32_t targetWidth,
+    uint32_t targetHeight,
+    uint32_t timeoutMs,
+    uint32_t quadrantPixelsRgba[4]);
