@@ -625,9 +625,29 @@ pub(super) fn cyrillic_font() -> &'static FontRef<'static> {
 if (-not $overlayText.Contains($oldCjkFont)) { throw 'Could not locate the overlay CJK font declaration.' }
 $overlayText = $overlayText.Replace($oldCjkFont, $newCjkFont)
 $nl = [Environment]::NewLine
-$overlayText = $overlayText.Replace("    cjk: '&static FontRef<'static>," + $nl + "    unit:", "    cjk: '&static FontRef<'static>," + $nl + "    cyrillic: '&static FontRef<'static>," + $nl + "    unit:")
+$oldPenFields = @'
+    cjk: &'static FontRef<'static>,
+    unit:
+'@
+$newPenFields = @'
+    cjk: &'static FontRef<'static>,
+    cyrillic: &'static FontRef<'static>,
+    unit:
+'@
+if (-not $overlayText.Contains($oldPenFields)) { throw 'Could not locate overlay font fields.' }
+$overlayText = $overlayText.Replace($oldPenFields, $newPenFields)
 $overlayText = $overlayText.Replace("    previous: Option<(bool, GlyphId)>,", "    previous: Option<(u8, GlyphId)>,")
-$overlayText = $overlayText.Replace("            cjk: cjk_font()," + $nl + "            unit:", "            cjk: cjk_font()," + $nl + "            cyrillic: cyrillic_font()," + $nl + "            unit:")
+$oldPenInit = @'
+            cjk: cjk_font(),
+            unit:
+'@
+$newPenInit = @'
+            cjk: cjk_font(),
+            cyrillic: cyrillic_font(),
+            unit:
+'@
+if (-not $overlayText.Contains($oldPenInit)) { throw 'Could not locate overlay font initializer.' }
+$overlayText = $overlayText.Replace($oldPenInit, $newPenInit)
 $oldPush = @'
     fn push(&mut self, c: char) -> (GlyphId, bool, f32) {
         // Outfit first; CJK ideographs and full-width punctuation fall back to
@@ -836,6 +856,25 @@ $ruAdditions = @'
 '@
 $ru = $ru.Replace('  "Simple": "Простая",', $ruAdditions + '  "Simple": "Простая",')
 Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
+
+# Regenerate the overlay dictionary after adding the ARMY profile descriptions.
+$ruEntries = [System.Collections.Generic.List[string]]::new()
+foreach ($line in Get-Content -LiteralPath $ruPath -Encoding UTF8) {
+    if ($line -match '^\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)",?\s*
+
+Write-Host 'ARMY core and renderer filenames, launcher paths, translations and GPU profiles synchronized.'
+
+Write-Host 'ARMY splash branding and 4/6/8/12+ GB VRAM profiles applied.'
+) {
+        $sourceText = [regex]::Unescape($Matches[1])
+        $translatedText = [regex]::Unescape($Matches[2])
+        if ($sourceText -and $translatedText -and -not $sourceText.Contains([char]9) -and -not $translatedText.Contains([char]9)) {
+            $ruEntries.Add($sourceText + [char]9 + $translatedText)
+        }
+    }
+}
+if ($ruEntries.Count -lt 100) { throw "Russian overlay catalog regeneration returned too few entries: $($ruEntries.Count)." }
+$ruEntries | Set-Content -LiteralPath (Join-Path $root 'crates\larp-overlay\assets\ru.tsv') -Encoding UTF8
 
 Write-Host 'ARMY now embeds Cyrillic overlay glyphs and applies real 4/6/8/12 GB runtime memory budgets.'
 
