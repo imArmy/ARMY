@@ -214,8 +214,8 @@ public sealed class GuestCpuInterpreter
             if (opcode is 0xC2 or 0xC3)
             {
                 var extraStackBytes = opcode == 0xC2
-                    ? BitConverter.ToUInt16(memory.ReadExecutable(checked(context.Rip + 1), sizeof(ushort)), 0)
-                    : 0;
+                    ? (ulong)BitConverter.ToUInt16(memory.ReadExecutable(checked(context.Rip + 1), sizeof(ushort)), 0)
+                    : 0UL;
                 var returnAddress = memory.ReadUInt64(context.Rsp);
                 var nextStack = checked(context.Rsp + sizeof(ulong) + extraStackBytes);
                 if (returnAddress != GuestThreadContext.ReturnSentinel &&
@@ -240,7 +240,6 @@ public sealed class GuestCpuInterpreter
     private const ulong ZeroFlag = 1UL << 6;
     private const ulong SignFlag = 1UL << 7;
     private const ulong OverflowFlag = 1UL << 11;
-    private const ulong ArithmeticFlagMask = CarryFlag | ParityFlag | AuxiliaryCarryFlag | ZeroFlag | SignFlag | OverflowFlag;
 
     private static bool IsZero(ulong flags) => (flags & ZeroFlag) != 0;
 
