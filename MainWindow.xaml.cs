@@ -668,92 +668,6 @@ public partial class MainWindow : Window
             FirstPersonFovText.Text = ((int)Math.Round(e.NewValue)).ToString() + "°";
     }
 
-    private void ConfigureRuntimeCameraSettings()
-    {
-        var dataRoot = GetActiveProfileDataDirectory();
-        var titleData = Path.Combine(dataRoot, "7952987A");
-        Directory.CreateDirectory(titleData);
-        var settingsPath = Path.Combine(titleData, "settings.ini");
-        var original = File.Exists(settingsPath) ? File.ReadAllLines(settingsPath).ToList() : new List<string>();
-        var lines = new List<string>(original);
-
-        var firstPersonValue = _settings.FirstPersonMode switch
-        {
-            "on" => "on",
-            "off" => "off",
-            _ => "default"
-        };
-        var fovValue = Math.Clamp(_settings.FirstPersonFov, 70, 120).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var sectionStart = lines.FindIndex(line =>
-        {
-            var value = line.Trim();
-            return value.StartsWith("[", StringComparison.Ordinal) &&
-                   value.EndsWith("]", StringComparison.Ordinal) &&
-                   string.Equals(value[1..^1].Trim(), "picture", StringComparison.OrdinalIgnoreCase);
-        });
-
-        if (sectionStart < 0)
-        {
-            if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1])) lines.Add(string.Empty);
-            lines.Add("[picture]");
-            sectionStart = lines.Count - 1;
-        }
-
-        var sectionEnd = lines.FindIndex(sectionStart + 1, line =>
-        {
-            var value = line.Trim();
-            return value.StartsWith("[", StringComparison.Ordinal) && value.EndsWith("]", StringComparison.Ordinal);
-        });
-        if (sectionEnd < 0) sectionEnd = lines.Count;
-
-        void SetIniValue(string key, string value)
-        {
-            var found = false;
-            for (var index = sectionStart + 1; index < sectionEnd; index++)
-            {
-                var trimmed = lines[index].TrimStart();
-                var equals = trimmed.IndexOf('=');
-                if (equals <= 0 || !string.Equals(trimmed[..equals].Trim(), key, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (!found)
-                {
-                    lines[index] = key + " = " + value;
-                    found = true;
-                }
-                else
-                {
-                    lines.RemoveAt(index);
-                    index--;
-                    sectionEnd--;
-                }
-            }
-            if (!found)
-            {
-                lines.Insert(sectionEnd, key + " = " + value);
-                sectionEnd++;
-            }
-        }
-
-        SetIniValue("first_person", firstPersonValue);
-        SetIniValue("first_person_fov", fovValue);
-
-        var updated = string.Join(Environment.NewLine, lines) + Environment.NewLine;
-        var previous = string.Join(Environment.NewLine, original) + (original.Count > 0 ? Environment.NewLine : string.Empty);
-        if (!string.Equals(previous, updated, StringComparison.Ordinal))
-        {
-            if (File.Exists(settingsPath))
-            {
-                var backupPath = settingsPath + ".army-backup";
-                if (!File.Exists(backupPath)) File.Copy(settingsPath, backupPath);
-            }
-            var temporaryPath = settingsPath + ".army-tmp";
-            File.WriteAllText(temporaryPath, updated, new System.Text.UTF8Encoding(false));
-            File.Move(temporaryPath, settingsPath, true);
-            WriteLog("Applied camera settings to active profile: first_person=" + firstPersonValue +
-                     ", first_person_fov=" + fovValue + ", file=" + settingsPath);
-        }
-    }
-
     private void ConfigureRuntimeGamePath(string runtimeDirectory, string gameDirectory)
     {
         // Keep this runtime installation self-contained so its config and cache
@@ -847,7 +761,6 @@ public partial class MainWindow : Window
             GameStatusText.Text = "Проверяем игровые файлы…";
             var runtimeDirectory = await EnsureRuntimeInstalledAsync();
             ConfigureRuntimeGamePath(runtimeDirectory, Path.GetDirectoryName(gameExe)!);
-            ConfigureRuntimeCameraSettings();
             var launchPlan = _armyCore.CreateLaunchPlan(
                 _settings.GameDirectory,
                 _consoleProfile,
@@ -1255,7 +1168,7 @@ public partial class MainWindow : Window
         StreamBudgetBox.Text = _settings.StreamBudgetMb.ToString();
         CardBudgetBox.Text = _settings.CardBudgetMb.ToString();
         ComputeRunBox.Text = _settings.ComputeRun.ToString();
-        FirstPersonModeBox.SelectedIndex = _settings.FirstPersonMode switch { "off" => 1, "on" => 2, _ => 0 };
+        FirstPersonModeBox.SelectedIndex = _settings.FirstPersonMode switch { "third-person" or "off" => 1, "first-person" or "on" => 2, _ => 0 };
         FirstPersonFovSlider.Value = Math.Clamp(_settings.FirstPersonFov, 70, 120);
         UpdateFirstPersonFovLabel();
         CustomEnvironmentBox.Text = string.Join(Environment.NewLine, _settings.CustomEnvironment.Select(pair => pair.Key + "=" + pair.Value));
@@ -1274,7 +1187,7 @@ public partial class MainWindow : Window
             _settings.StreamBudgetMb = ParseBoundedInt(StreamBudgetBox.Text, 0, 32768, "лимит потоковой видеопамяти");
             _settings.CardBudgetMb = ParseBoundedInt(CardBudgetBox.Text, 0, 32768, "лимит видеопамяти");
             _settings.ComputeRun = ParseBoundedInt(ComputeRunBox.Text, 0, 256, "интервал Compute");
-            _settings.FirstPersonMode = FirstPersonModeBox.SelectedIndex switch { 1 => "off", 2 => "on", _ => "default" };
+            _settings.FirstPersonMode = FirstPersonModeBox.SelectedIndex switch { 1 => "third-person", 2 => "first-person", _ => "default" };
             _settings.FirstPersonFov = (int)Math.Round(FirstPersonFovSlider.Value);
             _settings.AliasShare = AliasShareCheck.IsChecked == true;
             _settings.TrimEmptyPages = TrimPagesCheck.IsChecked == true;
@@ -1291,11 +1204,9 @@ public partial class MainWindow : Window
                     throw new InvalidDataException("Разрешены только переменные LARP_* и значения до 512 символов.");
                 customEnvironment[key] = value;
             }
-            // The camera is controlled by the runtime's documented [picture] settings.
-            // Keep LARP_FIRST_PERSON out of custom variables so the selected ARMY profile wins.
+            // Camera control belongs to ARMY Native; reject the old third-party runtime override.
             customEnvironment.Remove("LARP_FIRST_PERSON");
             _settings.CustomEnvironment = customEnvironment;
-            ConfigureRuntimeCameraSettings();
             SaveSettings();
             _consoleProfile = _settings.ConsoleProfile is "series-s" or "series-x" ? _settings.ConsoleProfile : _consoleProfile;
             _shaderPrepareMode = _settings.ShaderPrepareMode is "fast" or "balanced" or "full" ? _settings.ShaderPrepareMode : _shaderPrepareMode;
