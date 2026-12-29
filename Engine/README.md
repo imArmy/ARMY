@@ -6,14 +6,14 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Архитектура
 
-- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
+- **Implemented Core services:** safe game-installation inspection and backend preflight. The default registry contains only ARMY Native, which deliberately refuses launch until its loader, CPU, platform services and renderer are complete. No third-party compatibility backend is registered or downloaded.
 
 - **ARMY Host** — окно, настройки, профили, диагностика, процессы и управление сессией.
 - **ARMY Core** — контракты runtime-backend, preflight-проверки, управление компонентами и единая модель возможностей.
-- **Compatibility Backends** — отдельные реализации совместимости. На первом этапе используется адаптер к Vodka Continued.
+- **Compatibility Backends** — интерфейсный слой для будущих реализаций; сторонние backend-адаптеры удалены из текущей сборки.
 - **ARMY Native GPU bootstrap (implemented first slice):** native C++ module enumerates DXGI hardware adapters, creates D3D12 devices and DIRECT queues, allocates DEFAULT/UPLOAD/READBACK buffers, maps upload buffers, submits command lists and synchronizes with fences, and executes an off-screen RGBA8 clear/copy/readback test through a versioned C ABI. Windows CI builds and smoke-tests this foundation (using WARP when available). This is not yet a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resource model, command translation, shader pipeline and optional upscaler integrations.
 - **Shader Pipeline** — подготовка, кэширование и проверка шейдеров.
-- **ARMY Native** — целевая собственная реализация. Она не считается готовой и не должна отображаться как рабочий backend, пока не пройдёт тесты совместимости.
+- **ARMY Native** — единственный зарегистрированный backend; статус Planned, запуск закрыт до прохождения тестов совместимости.
 
 ### Guest GPU command stream (first protocol slice)
 
@@ -67,7 +67,7 @@ Managed-исполнитель D3D12 принимает проверенный �
 
 ### Лицензии и происхождение
 
-Текущий runtime — отдельный сторонний проект Vodka Continued, распространяемый по GPL-3.0-or-later. ARMY сохраняет указание авторства и лицензии. Любой код, перенесённый из этого проекта, должен сопровождаться соответствующими уведомлениями и выполнением условий GPL. Собственные реализации должны иметь прослеживаемое происхождение и не копировать код без проверки лицензии.
+Сторонний compatibility runtime не включается, не загружается и не запускается текущей сборкой ARMY. Исторические сведения о лицензиях и происхождении ранее рассматривавшихся компонентов сохраняются в LICENSES.txt. Собственные реализации должны иметь прослеживаемое происхождение и не копировать код без проверки лицензии.
 
 ## English
 
@@ -75,11 +75,11 @@ ARMY Engine is developed separately from the launcher UI. The goal is to evolve 
 
 ### Architecture
 
-- **Implemented Core services:** safe game-installation inspection, backend preflight, backend-owned process specifications, and launch plans that keep backend executable paths and CLI arguments out of the WPF host. The Vodka adapter validates both runtime executables before producing a launch spec; ARMY Native remains explicitly planned.
+- **Implemented Core services:** safe game-installation inspection and backend preflight. The default registry contains only the non-launchable ARMY Native backend; no third-party runtime adapter is included.
 
 - **ARMY Host** — UI, settings, profiles, diagnostics, process and session management.
 - **ARMY Core** — runtime backend contracts, preflight checks, component management and a shared capability model.
-- **Compatibility Backends** — separate compatibility implementations. The first stage uses an adapter for Vodka Continued.
+- **Compatibility Backends** — extension point for future implementations; no third-party adapter is shipped in the current build.
 - **Graphics Layer** — Direct3D 12, GPU resource management, graphics pipeline and upscaler integrations.
 - **Shader Pipeline** — shader preparation, caching and validation.
 - **ARMY Native GPU bootstrap (first implemented slice):** a native C++ module enumerates DXGI hardware adapters and probes Direct3D 12 device creation through a versioned C ABI. Windows CI builds and smoke-tests the ABI. This is host-GPU initialization only, not a game renderer or compatibility runtime.\n- **Graphics Layer (in progress)** — Direct3D 12 device lifecycle, guest GPU resources, command translation, shader pipeline and optional upscaler integrations.\n- **ARMY Native** — the target in-house compatibility implementation. It is not launchable and must not be presented as a working backend until it passes compatibility tests.
@@ -129,4 +129,4 @@ The managed D3D12 guest-command executor now consumes a validated translation pl
 
 ### Licensing and provenance
 
-The current runtime is the separate third-party project Vodka Continued, distributed under GPL-3.0-or-later. ARMY preserves attribution and license notices. Any code ported from that project must retain the required notices and comply with GPL terms. Original implementations must have traceable provenance and must not copy code without a license review.
+No third-party compatibility runtime is bundled, downloaded, or launched by the current ARMY build. Historical license and provenance notes for previously evaluated components remain in LICENSES.txt. Original implementations must have traceable provenance and must not copy code without a license review.
