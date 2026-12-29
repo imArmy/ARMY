@@ -638,6 +638,31 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsValid && result.Errors.Count == 1,
             "Type-2 reserved header bits must be zero.");
     }),
+    ("Refuse guest PE execution when a platform import is unresolved", () =>
+    {
+        const ulong imageBase = 0x0000000140000000;
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1100u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(40u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(0x1180u).CopyTo(bytes, 0x300);
+        BitConverter.GetBytes(0x1140u).CopyTo(bytes, 0x30C);
+        BitConverter.GetBytes(0x1160u).CopyTo(bytes, 0x310);
+        BitConverter.GetBytes(0x1150u).CopyTo(bytes, 0x380);
+        BitConverter.GetBytes(0UL).CopyTo(bytes, 0x388);
+        System.Text.Encoding.ASCII.GetBytes("xboxkrnl.exe\0").CopyTo(bytes, 0x340);
+        System.Text.Encoding.ASCII.GetBytes("MissingKernelService\0").CopyTo(bytes, 0x352);
+
+        var memory = new GuestAddressSpace();
+        var existing = memory.Allocate(GuestAddressSpace.PageSize, name: "pre-existing-region");
+        var result = new GuestPeExecutionPipeline().Execute(bytes, memory,
+            new GuestImportResolver(), maximumInstructions: 3);
+
+        Assert(!result.Success && result.Execution is null && result.Errors.Count > 0,
+            "The pipeline must refuse to execute a PE with an unresolved guest platform import.");
+        Assert(result.CleanupSucceeded && memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "A failed import bind must clean up the mapped image and preserve pre-existing memory.");
+        Assert(memory.Free(existing), "The pre-existing guest allocation should remain intact.");
+    }),
     ("Load bind and run a guest PE through the bounded execution pipeline", () =>
     {
         var memory = new GuestAddressSpace();
