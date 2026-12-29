@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Management;
 using MessageBox = System.Windows.MessageBox;
 using Forms = System.Windows.Forms;
+using ARMY.Engine;
 
 namespace ARMY;
 
@@ -452,40 +453,114 @@ public partial class MainWindow : Window
 
     private async Task EnsureRuntimeDependenciesAsync(string runtimeDirectory)
     {
-        // These hashes are pinned by the upstream component manifest. The runtime
-        // installer independently checks them before placing the files.
+        // D3D12 and DLSS are the core graphics dependencies. Other upscalers,
+        // frame-generation helpers and input libraries are optional: their
+        // download must never make the whole runtime unusable.
         const string d3d12Sha256 = "70A6D47D335B4A15180544C01A35B84474522A369DC582D85FE057313A3AEAA0";
         const string dlssSha256 = "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E";
         var d3d12Path = Path.Combine(runtimeDirectory, "D3D12", "D3D12Core.dll");
         var dlssPath = Path.Combine(runtimeDirectory, "dlss", "nvngx_dlss.dll");
+        var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
+        var optionalAttemptMarker = Path.Combine(runtimeDirectory, ".army-optional-runtimes-attempted");
+
         var d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
+        var dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
+        var shaderFiles = GetShaderFiles(runtimeDirectory);
+        var shadersReady = shaderFiles.Length > 0;
+        var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
+
+        if (!d3d12Ready || !dlssReady)
+        {
+            if (!File.Exists(script))
+                throw new FileNotFoundException("В пакете среды отсутствует официальный скрипт установки графических компонентов.", script);
+
+            ShaderStatusText.Text = "Устанавливаем основные графические компоненты (DirectX 12 и DLSS)…";
+            GameStatusText.Text = "Проверяем и устанавливаем обязательные графические библиотеки…";
+            await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { "D3D12", "DLSS" });
+        }
+
+        // Shaders are bundled in the checksum-verified runtime archive. They
+        // are not a separate component accepted by get-runtimes.ps1.
+        if (!shadersReady)
+            throw new InvalidDataException("В архиве среды отсутствуют файлы заменённых шейдеров (shaders\\replace). Переустанови архив runtime.");
+
+        d3d12Ready = await HasExpectedSha256Async(d3d12Path, d3d12Sha256);
+        dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
+        if (!d3d12Ready || !dlssReady)
+        {
+            var failed = new List<string>();
+            if (!d3d12Ready) failed.Add("Direct3D 12 (D3D12Core.dll: SHA-256 не совпал)");
+            if (!dlssReady) failed.Add("DLSS (nvngx_dlss.dll: SHA-256 не совпал)");
+            throw new InvalidDataException("Не удалось проверить обязательные графические компоненты: " + string.Join(", ", failed));
+        }
+
+        var optionalComponents = GraphicsComponentCatalog.Optional
+            .Select(component => (
+                Name: component.DisplayName,
+                InstallerName: component.Id switch
+                {
+                    "mfg" => "MFG",
+                    "streamline" => "Streamline",
+                    "fsr" => "FSR",
+                    "xess" => "XeSS",
+                    "sdl3" => "SDL3",
+                    _ => component.Id
+                },
+                Path: Path.Combine(runtimeDirectory, component.RelativePath)))
+            .ToArray();
+
+        var optionalWarnings = new List<string>();
+        if (!File.Exists(optionalAttemptMarker) && File.Exists(script))
+        {
+            foreach (var component in optionalComponents)
+            {
+                if (File.Exists(component.Path)) continue;
+                try
+                {
+                    ShaderStatusText.Text = "Устанавливаем дополнительный компонент: " + component.Name + "…";
+                    await RunRuntimeComponentInstallerAsync(script, runtimeDirectory, new[] { component.InstallerName });
+                }
+                catch (Exception ex)
+                {
+                    optionalWarnings.Add(component.Name);
+                    WriteLog("Optional graphics component " + component.Name + " was not installed: " + ex);
+                }
+            }
+            File.WriteAllText(optionalAttemptMarker, DateTimeOffset.UtcNow.ToString("O"));
+        }
+
+        var missingOptional = optionalComponents
+            .Where(component => !File.Exists(component.Path))
+            .Select(component => component.Name)
+            .ToArray();
+
+        File.WriteAllText(runtimeMarker, "Verified core: Direct3D 12 and DLSS. Optional components are reported separately.");
+        SidebarRuntimeText.Text = missingOptional.Length == 0
+            ? "Графические компоненты проверены"
+            : "Основная графика готова · дополнительные модули частично отсутствуют";
+        ShaderStatusText.Text = missingOptional.Length == 0
+            ? $"Проверено: DirectX 12, DLSS и шейдеры ({shaderFiles.Length} файлов)."
+            : "Основные компоненты готовы. Дополнительные модули не установлены: " + string.Join(", ", missingOptional) +
+              ". Основной запуск не блокируется.";
+        WriteLog("Graphics core verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders (" +
+            shaderFiles.Length + " files). Optional components missing: " +
+            (missingOptional.Length == 0 ? "none" : string.Join(", ", missingOptional)) +
+            (optionalWarnings.Count == 0 ? string.Empty : ". Installer warnings: " + string.Join(", ", optionalWarnings)));
+    }
+
+    private static string[] GetShaderFiles(string runtimeDirectory)
+    {
         var shaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        var shaderFiles = shaderDirectory is null
+        return shaderDirectory is null
             ? Array.Empty<string>()
             : Directory.EnumerateFiles(shaderDirectory, "*", SearchOption.AllDirectories).ToArray();
-        var shadersReady = shaderFiles.Length > 0;
-        var dlssReady = await HasExpectedSha256Async(dlssPath, dlssSha256);
-        var streamlineReady = File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"));
-        var fsrReady = File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"));
-        var xessReady = File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"));
-        var sdlReady = File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"));
-        var runtimeMarker = Path.Combine(runtimeDirectory, ".army-runtimes-ready");
-        var mfgReady = File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"));
-        if (File.Exists(runtimeMarker) && d3d12Ready && shadersReady && dlssReady &&
-            streamlineReady && fsrReady && xessReady && sdlReady && mfgReady) return;
+    }
 
-        var script = Path.Combine(runtimeDirectory, "scripts", "get-runtimes.ps1");
-        if (!File.Exists(script))
-            throw new FileNotFoundException("В пакете среды отсутствует официальный скрипт установки графических компонентов.", script);
-
-        ShaderStatusText.Text = "Устанавливаем проверяемые графические компоненты (DirectX 12, шейдеры и DLSS)…";
-        GameStatusText.Text = "Настраиваем графические компоненты среды. Это может занять несколько минут…";
-        // Shaders are bundled in the checksum-verified runtime archive; the
-        // upstream get-runtimes.ps1 accepts D3D12/DLSS and the optional runtimes,
-        // but does not define a separate Shaders component.
+    private async Task RunRuntimeComponentInstallerAsync(string script, string runtimeDirectory, IReadOnlyCollection<string> components)
+    {
         static string QuotePowerShell(string value) => "'" + value.Replace("'", "''") + "'";
-        var components = "@('D3D12','DLSS','Streamline','MFG','FSR','XeSS','SDL3')";
-        var command = "& " + QuotePowerShell(script) + " -Components " + components +
+        var componentList = "@(" + string.Join(",", components.Select(component => QuotePowerShell(component))) + ")";
+        var command = "& " + QuotePowerShell(script) + " -Components " + componentList +
             " -Destination " + QuotePowerShell(runtimeDirectory);
         var encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
         var startInfo = new ProcessStartInfo("powershell.exe")
@@ -504,36 +579,23 @@ public partial class MainWindow : Window
         startInfo.ArgumentList.Add(encodedCommand);
 
         using var process = new Process { StartInfo = startInfo };
-        if (!process.Start()) throw new InvalidOperationException("Не удалось запустить официальный установщик графических компонентов.");
+        if (!process.Start())
+            throw new InvalidOperationException("Не удалось запустить официальный установщик графических компонентов.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
-        WriteLog("Runtime dependency installer output: " + stdout + Environment.NewLine + stderr);
+        WriteLog("Runtime component installer [" + string.Join(", ", components) + "] output:" +
+            Environment.NewLine + stdout + Environment.NewLine + stderr);
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("Не удалось установить графические компоненты (код " + process.ExitCode + ").\n" + stderr + "\n" + stdout);
-
-        var missing = new List<string>();
-        if (!await HasExpectedSha256Async(d3d12Path, d3d12Sha256)) missing.Add("Direct3D 12 (D3D12Core.dll: SHA-256 не совпал)");
-        if (!await HasExpectedSha256Async(dlssPath, dlssSha256)) missing.Add("DLSS (nvngx_dlss.dll: SHA-256 не совпал)");
-        var verifiedShaderDirectory = GetShaderReplacementDirectory(runtimeDirectory);
-        var verifiedShaderFiles = verifiedShaderDirectory is null
-            ? Array.Empty<string>()
-            : Directory.EnumerateFiles(verifiedShaderDirectory, "*", SearchOption.AllDirectories).ToArray();
-        if (verifiedShaderFiles.Length == 0)
-            missing.Add("заменённые шейдеры (каталог shaders\\replace пуст или отсутствует)");
-        if (!streamlineReady && !File.Exists(Path.Combine(runtimeDirectory, "streamline", "sl.interposer.dll"))) missing.Add("Streamline");
-        if (!fsrReady && !File.Exists(Path.Combine(runtimeDirectory, "fsr", "amd_fidelityfx_upscaler_dx12.dll"))) missing.Add("FSR");
-        if (!xessReady && !File.Exists(Path.Combine(runtimeDirectory, "xess", "libxess.dll"))) missing.Add("XeSS");
-        if (!sdlReady && !File.Exists(Path.Combine(runtimeDirectory, "SDL3.dll"))) missing.Add("SDL3");
-        if (!mfgReady && !File.Exists(Path.Combine(runtimeDirectory, "mfg", "MFGUnlocker.dll"))) missing.Add("MFG Unlocker");
-        if (missing.Count > 0)
-            throw new InvalidOperationException("Проверка графических компонентов не пройдена: " + string.Join(", ", missing));
-        File.WriteAllText(runtimeMarker, "Verified: Direct3D 12, replacement shaders, DLSS; optional runtimes present.");
-        SidebarRuntimeText.Text = "Графические компоненты проверены";
-        ShaderStatusText.Text = $"Проверено: DirectX 12, шейдеры ({verifiedShaderFiles.Length} файлов), DLSS.";
-        WriteLog($"Graphics components verified: D3D12 SHA-256, DLSS SHA-256, replacement shaders ({verifiedShaderFiles.Length} files).");
+        {
+            var details = (stderr + Environment.NewLine + stdout).Trim();
+            if (details.Length > 6000) details = details[^6000..];
+            throw new InvalidOperationException("Установщик компонентов " + string.Join(", ", components) +
+                " завершился с кодом " + process.ExitCode + "." +
+                (string.IsNullOrWhiteSpace(details) ? string.Empty : Environment.NewLine + details));
+        }
     }
 
     private static async Task<bool> HasExpectedSha256Async(string path, string expectedSha256)
@@ -661,6 +723,14 @@ public partial class MainWindow : Window
     {
         try
         {
+            // A manual install request is also the user's retry action for optional
+            // graphics components that may have failed because of a temporary network issue.
+            var installedCli = FindRuntimeFile("vodka-continued.exe");
+            if (installedCli is not null)
+            {
+                var optionalAttemptMarker = Path.Combine(Path.GetDirectoryName(installedCli)!, ".army-optional-runtimes-attempted");
+                if (File.Exists(optionalAttemptMarker)) File.Delete(optionalAttemptMarker);
+            }
             var folder = await EnsureRuntimeInstalledAsync();
             GameStatusText.Text = "Компоненты запуска ARMY установлены и готовы.";
             ShaderStatusText.Text = "Можно подготовить шейдеры или запускать игру прямо из ARMY.";
