@@ -109,6 +109,7 @@ Community source mirror: https://github.com/tomchali/vodka-continued-zh
 See LICENSE, native/NOTICE.md, native/CREDITS.md and native/THIRD-PARTY-LICENSES.txt for required notices. Corresponding modified source is provided in the ARMY repository and its pinned source submodule.
 '@
 Set-Content -LiteralPath (Join-Path $root 'README.md') -Value $readme -Encoding UTF8
+Copy-Item -LiteralPath (Join-Path $root 'CHANGELOG-upstream.md') -Destination (Join-Path $root 'CHANGELOG.md') -Force
 
 
 # Keep upstream self-updates disabled until ARMY publishes signed, tested releases.
