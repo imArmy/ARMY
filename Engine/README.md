@@ -36,7 +36,7 @@ ARMY Engine развивается отдельно от интерфейса л
 
 ### Guest platform-service dispatch (first ABI slice)
 
-- **Implemented:** `GuestServiceDispatcher` intercepts explicitly registered executable guest entry points, reads Windows x64 integer arguments from RCX/RDX/R8/R9 and the caller stack, invokes an ARMY-owned handler, returns its value in RAX, and restores the guest return address/stack. Without a registered handler, the guest instruction stream continues through the normal fail-closed decoder.
+- **Implemented:** `GuestServiceDispatcher` intercepts explicitly registered executable guest entry points, reads Windows x64 integer arguments from RCX/RDX/R8/R9 and the caller stack, invokes an ARMY-owned handler, returns its value in RAX, and restores the guest return address/stack. Without a registered handler, the guest instruction stream continues through the normal fail-closed decoder. `GuestServiceModule` publishes UD2-backed executable stubs as named/ordinal guest exports and keeps them pinned while dependent modules are loaded.
 - **Not implemented:** a complete Windows or Xbox API surface, syscall/interrupt emulation, asynchronous I/O, synchronization primitives, or real GTA VI platform services. The dispatcher is a controlled extension point, not a drop-in Windows kernel.
 
 
