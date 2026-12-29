@@ -183,6 +183,22 @@ var checks = new List<(string Name, Action Run)>
             Assert(image.Unmap(), "The mapped guest PE should unmap cleanly.");
         }
     }),
+    ("Reject malformed forwarded PE exports", () =>
+    {
+        var bytes = CreatePe32PlusFixture();
+        BitConverter.GetBytes(0x1000u).CopyTo(bytes, 0x110);
+        BitConverter.GetBytes(0x80u).CopyTo(bytes, 0x114);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x210);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0x214);
+        BitConverter.GetBytes(0u).CopyTo(bytes, 0x218);
+        BitConverter.GetBytes(0x1040u).CopyTo(bytes, 0x21C);
+        BitConverter.GetBytes(0x1070u).CopyTo(bytes, 0x240);
+        System.Text.Encoding.ASCII.GetBytes("not-a-forwarder\\0").CopyTo(bytes, 0x270);
+
+        var result = new GuestPeExportInspector().Inspect(bytes);
+        Assert(!result.Success && result.Exports.Count == 0,
+            "A forwarded export without a module.symbol target must be rejected.");
+    }),
     ("Inspect AMD64 PE imports by name and ordinal without loading DLLs", () =>
     {
         var bytes = CreatePe32PlusFixture();
