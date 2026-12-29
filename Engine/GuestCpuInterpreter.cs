@@ -75,10 +75,10 @@ public sealed class GuestCpuInterpreter
             if (opcode == 0x90)
                 return Success(context with { Rip = checked(context.Rip + 1) }, 1);
 
-            if (opcode is 0x74 or 0x75)
+            if (opcode is >= 0x70 and <= 0x7F)
             {
                 var displacement = unchecked((sbyte)memory.ReadExecutable(checked(context.Rip + 1), 1)[0]);
-                var take = opcode == 0x74 ? IsZero(context.Rflags) : !IsZero(context.Rflags);
+                var take = EvaluateCondition((byte)(opcode & 0x0F), context.Rflags);
                 var nextRip = checked(context.Rip + 2);
                 var target = take ? AddRelative(nextRip, displacement) : nextRip;
                 if (take && !memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
@@ -114,11 +114,11 @@ public sealed class GuestCpuInterpreter
             if (opcode == 0x0F)
             {
                 var second = memory.ReadExecutable(checked(context.Rip + 1), 1)[0];
-                if (second is 0x84 or 0x85)
+                if (second is >= 0x80 and <= 0x8F)
                 {
                     var displacement = BitConverter.ToInt32(memory.ReadExecutable(checked(context.Rip + 2), sizeof(int)), 0);
                     var nextRip = checked(context.Rip + 6);
-                    var take = second == 0x84 ? IsZero(context.Rflags) : !IsZero(context.Rflags);
+                    var take = EvaluateCondition((byte)(second & 0x0F), context.Rflags);
                     var target = take ? AddRelative(nextRip, displacement) : nextRip;
                     if (take && !memory.IsAccessible(target, 1, GuestMemoryAccess.Execute))
                         return Unsupported(context, "Conditional branch target is not a mapped executable guest address.");
@@ -671,6 +671,36 @@ public sealed class GuestCpuInterpreter
     private const ulong SignFlag64 = 1UL << 63;
     private const ulong OverflowFlag = 1UL << 11;
     private const ulong ArithmeticFlagsMask = CarryFlag | ParityFlag | AuxiliaryCarryFlag | ZeroFlag | SignFlag | OverflowFlag;
+
+    private static bool EvaluateCondition(byte condition, ulong flags)
+    {
+        var carry = (flags & CarryFlag) != 0;
+        var parity = (flags & ParityFlag) != 0;
+        var zero = (flags & ZeroFlag) != 0;
+        var sign = (flags & SignFlag) != 0;
+        var overflow = (flags & OverflowFlag) != 0;
+
+        return condition switch
+        {
+            0x0 => overflow,
+            0x1 => !overflow,
+            0x2 => carry,
+            0x3 => !carry,
+            0x4 => zero,
+            0x5 => !zero,
+            0x6 => carry || zero,
+            0x7 => !carry && !zero,
+            0x8 => sign,
+            0x9 => !sign,
+            0xA => parity,
+            0xB => !parity,
+            0xC => sign != overflow,
+            0xD => sign == overflow,
+            0xE => zero || sign != overflow,
+            0xF => !zero && sign == overflow,
+            _ => false
+        };
+    }
 
     private static bool IsZero(ulong flags) => (flags & ZeroFlag) != 0;
 
