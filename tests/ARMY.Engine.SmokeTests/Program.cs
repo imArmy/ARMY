@@ -883,6 +883,30 @@ var checks = new List<(string Name, Action Run)>
         Assert(memory.ReadUInt64(expectedAddress) == 0x1122334455667788UL,
             "SIB-scaled memory write did not update the expected guest address.");
     }),
+    ("Calculate AMD64 64-bit sign and overflow flags", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var code = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-code");
+        var stack = memory.Allocate(GuestAddressSpace.PageSize,
+            GuestMemoryAccess.Read | GuestMemoryAccess.Write, "guest-stack");
+        memory.Write(code, new byte[]
+        {
+            0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, // MOV RAX, INT64_MAX
+            0x48, 0x83, 0xC0, 0x01, // ADD RAX, 1
+            0xC3
+        });
+        var initialRsp = stack + GuestAddressSpace.PageSize - sizeof(ulong);
+        memory.WriteUInt64(initialRsp, GuestThreadContext.ReturnSentinel);
+        memory.Protect(code, GuestAddressSpace.PageSize, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+
+        var result = new GuestCpuInterpreter().Run(memory,
+            new GuestCpuContext { Rip = code, Rsp = initialRsp }, 4);
+        Assert(result.Success && result.Context.Rax == 0x8000000000000000UL,
+            "64-bit addition should wrap into the sign bit.");
+        Assert((result.Context.Rflags & (1UL << 7)) != 0 && (result.Context.Rflags & (1UL << 11)) != 0,
+            "64-bit ADD should set SF and OF when INT64_MAX is incremented.");
+    }),
     ("Run guest instructions until the thread return sentinel", () =>
     {
         var memory = new GuestAddressSpace();
