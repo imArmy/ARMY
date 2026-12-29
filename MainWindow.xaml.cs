@@ -747,6 +747,38 @@ public partial class MainWindow : Window
         StatusText.Text = "Быстрый профиль выбран. Нажми «Сохранить все настройки», чтобы применить его.";
     }
 
+    private void ApplyMemoryPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is null) return;
+        switch (button.Tag.ToString())
+        {
+            case "4":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 1;
+                MemoryPresetStatusText.Text = "4 GB · экспериментальный минимум. Ниже официального требования runtime (8 GB VRAM); запуск и стабильность не гарантируются.";
+                break;
+            case "6":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 1;
+                MemoryPresetStatusText.Text = "6 GB · экспериментальный низкий профиль. Ниже официального требования runtime (8 GB VRAM); возможны ошибки нехватки памяти.";
+                break;
+            case "8":
+                ConsoleProfileBox.SelectedIndex = 1;
+                ShaderModeBox.SelectedIndex = 2;
+                MemoryPresetStatusText.Text = "8 GB · стартовый профиль для минимально поддерживаемого класса GPU. Фактический FPS зависит от модели карты, CPU и сборки игры.";
+                break;
+            case "12":
+                ConsoleProfileBox.SelectedIndex = 2;
+                ShaderModeBox.SelectedIndex = 3;
+                MemoryPresetStatusText.Text = "12+ GB · профиль повышенного качества. Полную подготовку выбирай при достаточном запасе системной памяти.";
+                break;
+            default:
+                return;
+        }
+        StatusText.Text = "Профиль выбран. Сохрани настройки, чтобы применить его при следующем запуске.";
+        WriteLog("VRAM preset selected: " + button.Tag);
+    }
+
     private void RefreshSettingsControls()
     {
         if (ConsoleProfileBox is null) return;
