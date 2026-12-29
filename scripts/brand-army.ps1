@@ -339,3 +339,32 @@ $ru = $ru.Replace('git.gtahub.st', 'github.com/imArmy/ARMY')
 Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
 
 Write-Host 'ARMY language and four-theme configuration applied.'
+
+
+# Build a Russian dictionary for the in-game settings/performance overlay from
+# the already translated launcher catalog. Unknown strings remain English.
+$ruCatalogPath = Join-Path $root 'launcher\src\locales\ru.ts'
+$ruOverlayPath = Join-Path $root 'crates\larp-overlay\assets\ru.tsv'
+$ruEntries = [System.Collections.Generic.List[string]]::new()
+foreach ($line in Get-Content -LiteralPath $ruCatalogPath -Encoding UTF8) {
+    if ($line -match '^\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)",?\s*$') {
+        $sourceText = [regex]::Unescape($Matches[1])
+        $translatedText = [regex]::Unescape($Matches[2])
+        if ($sourceText -and $translatedText -and -not $sourceText.Contains([char]9) -and -not $translatedText.Contains([char]9)) {
+            $ruEntries.Add($sourceText + [char]9 + $translatedText)
+        }
+    }
+}
+if ($ruEntries.Count -lt 100) { throw "Russian overlay catalog generation returned too few entries: $($ruEntries.Count)." }
+$ruEntries | Set-Content -LiteralPath $ruOverlayPath -Encoding UTF8
+
+$overlayI18nPath = Join-Path $root 'crates\larp-overlay\src\i18n.rs'
+$overlayI18n = Get-Content -LiteralPath $overlayI18nPath -Raw -Encoding UTF8
+$overlayI18n = $overlayI18n.Replace('include_str!("../assets/zh.tsv")', 'include_str!("../assets/ru.tsv")')
+$overlayI18n = $overlayI18n.Replace('"GPU 是瓶颈"', '"GPU is the limit"')
+$overlayI18n = $overlayI18n.Replace('"已限制在 60 FPS"', '"Capped at 60 FPS"')
+$overlayI18n = $overlayI18n.Replace('"显存即将耗尽，7.1 / 7.2 GB"', '"VRAM nearly full, 7.1 / 7.2 GB"')
+$overlayI18n = $overlayI18n.Replace('"显示模式：无边框"', '"Display mode: Borderless"')
+Set-Content -LiteralPath $overlayI18nPath -Value $overlayI18n -Encoding UTF8
+
+Write-Host "Generated $($ruEntries.Count) Russian in-game overlay translations."
