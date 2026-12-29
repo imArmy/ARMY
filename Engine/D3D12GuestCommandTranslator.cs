@@ -80,7 +80,7 @@ public sealed class D3D12GuestCommandTranslator
         if (!validation.IsValid)
             return new(false, Array.Empty<D3D12PlannedCommand>(), validation.Errors);
 
-        var output = new List<D3D12PlannedCommand>(input.Length);
+        var output = new List<D3D12PlannedCommand>(input.Count);
         foreach (var command in input)
         {
             switch (command.Kind)
