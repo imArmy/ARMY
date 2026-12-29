@@ -62,6 +62,75 @@ var checks = new List<(string Name, Action Run)>
         Assert(!result.IsRecognized && result.Errors.Count > 0,
             "Truncated executable headers must return a diagnostic instead of throwing.");
     }),
+    ("Allocate, write and read guest virtual memory", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(128, name: "test-data");
+        var payload = new byte[] { 1, 2, 3, 4, 5 };
+        memory.Write(address + 17, payload);
+        var actual = memory.Read(address + 17, payload.Length);
+        Assert(actual.SequenceEqual(payload), "Guest memory roundtrip returned different bytes.");
+        Assert(memory.AllocatedBytes == GuestAddressSpace.PageSize,
+            "Guest allocations must be page-aligned and accounted.");
+        Assert(memory.IsAccessible(address, 128, GuestMemoryAccess.Read | GuestMemoryAccess.Write),
+            "The default data region should permit reads and writes.");
+    }),
+    ("Enforce guest memory permissions and W^X", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(64, GuestMemoryAccess.Read | GuestMemoryAccess.Write);
+        memory.Write(address, new byte[] { 0xC3 });
+        memory.Protect(address, 1, GuestMemoryAccess.Read | GuestMemoryAccess.Execute);
+        Assert(memory.IsAccessible(address, 1, GuestMemoryAccess.Execute),
+            "Executable pages should be reported as executable.");
+        var writeBlocked = false;
+        try { memory.Write(address, new byte[] { 0x90 }); }
+        catch (AccessViolationException) { writeBlocked = true; }
+        Assert(writeBlocked, "Writes to read/execute pages must be rejected.");
+        var wxBlocked = false;
+        try { memory.Protect(address, 1, GuestMemoryAccess.Read | GuestMemoryAccess.Write | GuestMemoryAccess.Execute); }
+        catch (ArgumentException) { wxBlocked = true; }
+        Assert(wxBlocked, "Writable+executable pages must be rejected.");
+    }),
+    ("Reject unmapped and cross-region guest memory access", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var first = memory.Allocate(GuestAddressSpace.PageSize);
+        var second = memory.Allocate(GuestAddressSpace.PageSize);
+        Assert(second >= first + GuestAddressSpace.PageSize,
+            "Automatically allocated guest regions must not overlap.");
+        var blocked = false;
+        try { _ = memory.Read(first + GuestAddressSpace.PageSize - 2, 4); }
+        catch (AccessViolationException) { blocked = true; }
+        Assert(blocked, "A read crossing a region boundary must be rejected.");
+        Assert(!memory.TryRead(0x10, new byte[4]), "TryRead must fail for unmapped addresses.");
+    }),
+    ("Free guest regions and enforce allocation budget", () =>
+    {
+        var memory = new GuestAddressSpace(maximumBytes: GuestAddressSpace.PageSize);
+        var address = memory.Allocate(1);
+        var exhausted = false;
+        try { _ = memory.Allocate(1); }
+        catch (OutOfMemoryException) { exhausted = true; }
+        Assert(exhausted, "The configured guest allocation budget must be enforced.");
+        Assert(memory.Free(address), "A live guest region should be freeable.");
+        Assert(!memory.Free(address), "Freeing the same guest region twice must report false.");
+        Assert(memory.AllocatedBytes == 0, "Free must release the allocation budget.");
+        _ = memory.Allocate(1);
+    }),
+    ("Reject overlapping or unaligned preferred guest addresses", () =>
+    {
+        var memory = new GuestAddressSpace();
+        var address = memory.Allocate(GuestAddressSpace.PageSize);
+        var overlapBlocked = false;
+        try { _ = memory.Allocate(GuestAddressSpace.PageSize, preferredAddress: address); }
+        catch (InvalidOperationException) { overlapBlocked = true; }
+        var alignmentBlocked = false;
+        try { _ = memory.Allocate(GuestAddressSpace.PageSize, preferredAddress: address + 1); }
+        catch (ArgumentException) { alignmentBlocked = true; }
+        Assert(overlapBlocked && alignmentBlocked,
+            "Overlapping and unaligned preferred ranges must be rejected.");
+    }),
     ("Build a backend-owned compatibility launch plan", () =>
     {
         using var temp = new TemporaryDirectory();
