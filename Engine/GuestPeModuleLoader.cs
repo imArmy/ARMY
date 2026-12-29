@@ -54,15 +54,18 @@ public sealed class GuestPeModuleLoader
     private readonly GuestPeImageMapper _mapper;
     private readonly GuestPeExportInspector _inspector;
     private readonly GuestPeExportRegistrar _registrar;
+    private readonly GuestPeImportBinder _importBinder;
 
     public GuestPeModuleLoader(
         GuestPeImageMapper? mapper = null,
         GuestPeExportInspector? inspector = null,
-        GuestPeExportRegistrar? registrar = null)
+        GuestPeExportRegistrar? registrar = null,
+        GuestPeImportBinder? importBinder = null)
     {
         _mapper = mapper ?? new GuestPeImageMapper();
         _inspector = inspector ?? new GuestPeExportInspector();
         _registrar = registrar ?? new GuestPeExportRegistrar();
+        _importBinder = importBinder ?? new GuestPeImportBinder();
     }
 
     public GuestPeModuleLoadResult Load(
@@ -102,6 +105,17 @@ public sealed class GuestPeModuleLoader
                         .Concat(registration.Limitations).ToArray());
             }
             registrationAdded = true;
+
+            var imports = _importBinder.InspectAndBind(peFile, memory, image.ImageBase, resolver);
+            if (!imports.Success)
+            {
+                resolver.UnregisterModule(moduleName);
+                registrationAdded = false;
+                image.Unmap();
+                return new(false, null, imports.Errors,
+                    mapping.Limitations.Concat(inspection.Limitations)
+                        .Concat(registration.Limitations).ToArray());
+            }
 
             return new(true,
                 new GuestLoadedPeModule(moduleName, image, resolver),
