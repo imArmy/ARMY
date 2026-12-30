@@ -715,6 +715,25 @@ if (-not $overlayText.Contains('include_bytes!("../assets/NotoSans-Regular.ttf")
 }
 Set-Content -LiteralPath $overlayTextPath -Value $overlayText -Encoding UTF8
 
+# ARMY frame-time diagnostics: report frames slower than 16 ms and include
+# the detailed submission breakdown. This is measurement only; it does not
+# change frame pacing or wait budgets. It helps identify texture/PSO/GPU stalls.
+$environmentPath = Join-Path $root 'launcher\src-tauri\src\process\environment.rs'
+$environment = Get-Content -LiteralPath $environmentPath -Raw -Encoding UTF8
+$environmentAnchor = '    child.env("LARP_LOG", "info").env("NO_COLOR", "1");'
+$environmentPatch = @'
+    child.env("LARP_LOG", "info").env("NO_COLOR", "1");
+    if kind == Kind::Play {
+        child.env("LARP_HITCH_MS", "16");
+        child.env("LARP_LOG_HITCH_DETAIL", "1");
+    }
+'@
+if ([regex]::Matches($environment, [regex]::Escape($environmentAnchor)).Count -ne 1) {
+    throw 'Could not uniquely locate runtime launch environment for ARMY hitch diagnostics.'
+}
+$environment = $environment.Replace($environmentAnchor, $environmentPatch.TrimEnd())
+Set-Content -LiteralPath $environmentPath -Value $environment -Encoding UTF8
+
 # ARMY memory tuning: give 16–23 GiB systems a modestly larger decoded
 # DirectStorage working set. The cache is sharded and is released on pressure;
 # keep the 24+ GiB tiers unchanged and retain the runtime's pressure eviction.
