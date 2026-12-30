@@ -859,7 +859,7 @@ const profiles = [
   },
   {
     id: 'vram-8', label: '8 GB VRAM', mode: 'performance',
-    draw: '70%', lod: '0.75', density: '50%', texture: '1 level down',
+    draw: '65%', lod: '0.75', density: '40%', texture: '1 level down',
     cardBudgetMb: 8192, streamBudgetMb: 4096,
     overrides: detailedGraphics('medium', {
       // Keep the 8 GB tier's costly GPU passes conservative while retaining medium base detail.
@@ -874,14 +874,14 @@ const profiles = [
       frame_generation: 'off', reflex: 'on', anti_lag: 'on',
       rt_directional_shadows: 'low', rt_lod_light_shadows: 'off', rt_dynamic_shadows: 'off',
       decoration_resolution_shift: '1', directional_screen_space_shadow_quality: '1',
-      grass_lod: '1', small_cull_threshold: '0.5', lod_scale: '0.75',
-      vehicle_hd_count: '1', damage_models_enabled: 'on', async_compute_enabled: 'on',
+      grass_lod: '0.75', small_cull_threshold: '1', lod_scale: '0.75',
+      vehicle_hd_count: '0', damage_models_enabled: 'on', async_compute_enabled: 'on',
       tree_tessellation_enabled: 'off', volumetrics_raymarch_resolution_unclamped: 'off',
       map_msaa: 'off', vrs_enabled: 'off',
       depth_of_field: 'on', vignette: 'on', aim_vignette: 'on',
       dark_edges: 'on', heat_haze: 'off',
     }),
-    hint: '8 GB: medium base detail with reduced GPU-heavy effects, a 4 GB streaming pool and a 30 FPS cap.',
+    hint: '8 GB: medium base detail, reduced GPU-heavy effects and scene density, a 4 GB streaming pool and a 30 FPS cap.',
   },
   {
     id: 'vram-12', label: '12+ GB VRAM', mode: 'quality',
