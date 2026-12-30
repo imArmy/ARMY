@@ -579,13 +579,13 @@ $requiredProfileTokens = @(
     "depth_of_field:", "heat_haze:"
 )
 foreach ($token in $requiredProfileTokens) {
-    if (-not $graphicsText.Contains($token)) {
+    if (-not $graphics.Contains($token)) {
         throw "ARMY VRAM profile validation failed; missing runtime control: $token"
     }
 }
 foreach ($tier in @('low', 'medium', 'high')) {
-    if (-not $graphicsText.Contains("texture_quality: '$tier'")) {
-        throw "ARMY VRAM profile validation failed; missing $tier texture tier."
+    if (-not $graphics.Contains("detailedGraphics('$tier'")) {
+        throw "ARMY VRAM profile validation failed; missing $tier advanced graphics tier."
     }
 }
 Write-Host 'Validated all four ARMY VRAM tiers: memory budgets, texture quality, draw distance, LOD and density.'
