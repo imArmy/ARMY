@@ -595,6 +595,14 @@ fn linux_memtotal_is_parsed_in_kib_and_unknown_stays_unknown() {
 fn linux_facts_skip_connectors_and_exclude_unrelated_device_fields() {
 '@
 
+$sharedHardwareSource = Join-Path $root 'launcher\src-tauri\src\hardware.rs'
+Replace-RequiredText $sharedHardwareSource '                logical_cores: 8,
+                os: "Windows".into(),' @'
+                logical_cores: 8,
+                ram_bytes: None,
+                os: "Windows".into(),
+'@
+
 $budgetSource = Join-Path $root 'launcher\src-tauri\src\budget.rs'
 Replace-RequiredText $budgetSource '            logical_cores: 8,' @'
             logical_cores: 8,
