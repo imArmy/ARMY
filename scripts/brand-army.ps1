@@ -862,7 +862,7 @@ const profiles = [
   {
     id: 'vram-8', label: '8 GB VRAM', mode: 'performance',
     draw: '65%', lod: '0.75', density: '40%', texture: '1 level down',
-    cardBudgetMb: 8192, streamBudgetMb: 4096,
+    cardBudgetMb: 8192, streamBudgetMb: 3584,
     overrides: detailedGraphics('medium', {
       // Keep the 8 GB tier's costly GPU passes conservative while retaining medium base detail.
       directional_shadow_quality: 'low', lighting_quality: 'low',
@@ -887,7 +887,7 @@ const profiles = [
       depth_of_field: 'on', vignette: 'on', aim_vignette: 'on',
       dark_edges: 'on', heat_haze: 'off',
     }),
-    hint: '8 GB: medium base detail, reduced GPU-heavy effects and scene density, a 4 GB streaming pool and a 30 FPS cap.',
+    hint: '8 GB: medium base detail, reduced GPU-heavy effects and scene density, a conservative 3.5 GiB streaming pool and a 30 FPS cap.',
   },
   {
     id: 'vram-12', label: '12+ GB VRAM', mode: 'quality',
