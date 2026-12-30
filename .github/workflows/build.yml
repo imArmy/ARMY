@@ -97,7 +97,7 @@ jobs:
       - name: Test ARMY overlay fonts and Russian glyph coverage
         working-directory: vendor/vodka-continued
         shell: pwsh
-        run: cargo test --profile diag -p larp-overlay russian_cyrillic_glyphs_are_embedded_and_measurable -- --exact --nocapture
+        run: cargo test --profile diag -p larp-overlay russian_cyrillic_glyphs_are_embedded_and_measurable -- --nocapture
       - name: Build complete runtime, launcher, native renderer and portable package
         working-directory: vendor/vodka-continued
         shell: pwsh
