@@ -522,6 +522,85 @@ function Replace-RequiredText([string]$Path, [string]$Old, [string]$New) {
     Set-Content -LiteralPath $Path -Value $content -Encoding UTF8
 }
 
+# Expose installed physical RAM to the adaptive graphics recommendation.
+# Windows uses GlobalMemoryStatusEx (SMBIOS modules are not always complete);
+# Linux reads MemTotal from procfs. Unknown stays unknown, never guessed.
+$hardwareSource = Join-Path $root 'launcher\src-tauri\src\hardware.rs'
+Replace-RequiredText $hardwareSource '    pub logical_cores: usize,' @'
+    pub logical_cores: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ram_bytes: Option<u64>,
+'@
+
+$windowsHardware = Join-Path $root 'launcher\src-tauri\src\platform\windows\hardware.rs'
+Replace-RequiredText $windowsHardware 'fn describe(adapters: Vec<Adapter>, os: String) -> Hardware {' @'
+fn physical_memory_bytes() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: Windows fills the correctly sized MEMORYSTATUSEX structure.
+    unsafe { GlobalMemoryStatusEx(&mut status).ok()?; }
+    (status.ullTotalPhys > 0).then_some(status.ullTotalPhys)
+}
+
+fn describe(adapters: Vec<Adapter>, os: String) -> Hardware {
+'@
+Replace-RequiredText $windowsHardware '        logical_cores: std::thread::available_parallelism().map_or(1, usize::from),' @'
+        logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
+        ram_bytes: physical_memory_bytes(),
+'@
+
+$linuxHardware = Join-Path $root 'launcher\src-tauri\src\platform\linux\hardware.rs'
+Replace-RequiredText $linuxHardware 'fn empty_hardware() -> Hardware {' @'
+fn total_memory_bytes(meminfo: &str) -> Option<u64> {
+    let kib = meminfo.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if key.trim() != "MemTotal" { return None; }
+        value.split_whitespace().next()?.parse::<u64>().ok()
+    })?;
+    (kib > 0).then(|| kib.checked_mul(1024)).flatten()
+}
+
+fn empty_hardware() -> Hardware {
+'@
+Replace-RequiredText $linuxHardware '        logical_cores: std::thread::available_parallelism().map_or(1, usize::from),' @'
+        logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
+        ram_bytes: None,
+'@
+Replace-RequiredText $linuxHardware '    let mut inventory = describe(&mut hardware, root, "");' @'
+    let mut inventory = describe(&mut hardware, root, "");
+    hardware.ram_bytes = fs::read_to_string(root.join("proc/meminfo"))
+        .ok()
+        .and_then(|text| total_memory_bytes(&text));
+'@
+Replace-RequiredText $linuxHardware 'fn linux_facts_skip_connectors_and_exclude_unrelated_device_fields() {' @'
+fn linux_memtotal_is_parsed_in_kib_and_unknown_stays_unknown() {
+    assert_eq!(total_memory_bytes("MemTotal:       16384000 kB\nMemFree: 1 kB\n"), Some(16_777_216_000));
+    assert_eq!(total_memory_bytes("MemFree: 10 kB\n"), None);
+    assert_eq!(total_memory_bytes("MemTotal: unknown kB\n"), None);
+}
+
+#[test]
+fn linux_facts_skip_connectors_and_exclude_unrelated_device_fields() {
+'@
+
+$budgetSource = Join-Path $root 'launcher\src-tauri\src\budget.rs'
+Replace-RequiredText $budgetSource '            logical_cores: 8,' @'
+            logical_cores: 8,
+            ram_bytes: None,
+'@
+
+$typesSource = Join-Path $root 'launcher\src\types.ts'
+Replace-RequiredText $typesSource '  logicalCores: number\n  os: string' @'
+  logicalCores: number
+  /** Installed physical RAM; absent if the operating system cannot report it. */
+  ramBytes?: number
+  os: string
+'@
+
+
 $tauriConfigPath = Join-Path $root 'launcher\src-tauri\tauri.conf.json'
 $tauriConfigText = Get-Content -LiteralPath $tauriConfigPath -Raw -Encoding UTF8
 $tauriConfigText = $tauriConfigText.Replace('"productName": "Vodka Continued"', '"productName": "ARMY"')
@@ -982,6 +1061,7 @@ $newRecommendation = @'
 export function recommendedTier(): { id: string, why: string } | undefined {
   const bytes = state.hardware?.vramBytes
   const threads = state.hardware?.logicalCores
+  const ramBytes = state.hardware?.ramBytes
   let tier: 'vram-4' | 'vram-6' | 'vram-8' | 'vram-12' | undefined
   let reason = ''
 
@@ -1007,8 +1087,6 @@ export function recommendedTier(): { id: string, why: string } | undefined {
 
   if (!tier) return undefined
 
-  // Keep the GPU's VRAM class, but cap the automatic preset on low-thread CPUs.
-  // This only affects a clean first-run recommendation; saved/custom settings stay untouched.
   if (threads != null && threads > 0) {
     if (threads <= 4 && tier !== 'vram-4') {
       tier = 'vram-4'
@@ -1016,6 +1094,21 @@ export function recommendedTier(): { id: string, why: string } | undefined {
     } else if (threads <= 8 && (tier === 'vram-8' || tier === 'vram-12')) {
       tier = 'vram-6'
       reason += ' (capped for a CPU with 8 or fewer logical threads)'
+    }
+  }
+
+  // RAM caps are deliberately conservative and affect only clean first-run setup.
+  if (ramBytes != null && ramBytes > 0) {
+    const ramGiB = ramBytes / 2 ** 30
+    if (ramGiB < 10 && tier !== 'vram-4') {
+      tier = 'vram-4'
+      reason += ' (capped for systems with less than 10 GB RAM)'
+    } else if (ramGiB < 14 && (tier === 'vram-8' || tier === 'vram-12')) {
+      tier = 'vram-6'
+      reason += ' (capped for systems with less than 14 GB RAM)'
+    } else if (ramGiB < 22 && tier === 'vram-12') {
+      tier = 'vram-8'
+      reason += ' (capped for systems with less than 22 GB RAM)'
     }
   }
   return { id: tier, why: reason }
