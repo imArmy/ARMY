@@ -44,14 +44,14 @@ ARMY не является официальным продуктом Rockstar Ga
 
 ## Важное устройство проекта
 
-ARMY — это не самостоятельная реализация консольного графического API и не собственный движок GTA VI. В текущей экспериментальной сборке используется отдельный сторонний компонент **Vodka Continued 1.1.3 Stable** как совместимая среда запуска.
+ARMY — это не самостоятельная реализация консольного графического API и не собственный движок GTA VI. В текущей экспериментальной сборке используется отдельный сторонний компонент **сторонний совместимый runtime** как совместимая среда запуска.
 
 Разделение ответственности:
 
 | Компонент | Назначение |
 |---|---|
 | ARMY | Интерфейс, настройки, диагностика ПК, поиск игровых файлов, профили, резервные копии, подготовка и управление запуском |
-| Vodka Continued | Совместимый слой запуска поддерживаемой сборки Xbox Series на Windows, запуск игрового процесса и обработка шейдеров |
+| Сторонний runtime | Совместимый слой запуска поддерживаемой сборки на Windows, обработка графики и шейдеров |
 
 ARMY управляет запуском через CLI и скрывает консольное окно команды. Это не означает, что ARMY заменяет или переписывает интерфейс стороннего компонента. Если отдельное окно runtime появляется в конкретной версии, его поведение зависит от самого runtime; ARMY не подменяет его авторство и не выдаёт сторонний код за собственный. Встроенный внутриигровой оверлей ARMY в текущей версии не заявляется.
 
@@ -109,20 +109,20 @@ ARMY проверяет наличие графических компонент
 
 ARMY — независимый проект и не аффилирован с Rockstar Games или Take-Two Interactive. Grand Theft Auto VI, Rockstar Games и связанные названия, материалы и товарные знаки принадлежат соответствующим правообладателям. **Автор ARMY не владеет правами на игру, её код, игровые материалы или товарные знаки.** ARMY не распространяет игровые файлы, прошивки консолей или лицензию на игру.
 
-Текущая сборка использует сторонний компонент Vodka Continued. Он не создан, не принадлежит и не поддерживается автором ARMY. Его исходный код, лицензия и авторство остаются за соответствующими авторами; сведения приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) и [LEGAL.md](LEGAL.md). ARMY загружает runtime из указанного официального релиза и проверяет его опубликованную контрольную сумму. Не скачивайте runtime с неизвестных зеркал.
+Текущая сборка использует сторонний компонент. Его исходный код, лицензия и авторство остаются за соответствующими правообладателями; обязательные сведения приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) и [LEGAL.md](LEGAL.md). ARMY проверяет целостность загружаемых компонентов по опубликованным контрольным суммам.
 
 ## Примечания
 
 - ARMY — самостоятельный экспериментальный проект, а не официальный ПК-порт GTA VI.
-- Совместимый runtime Vodka Continued является сторонним компонентом. Его авторство, название и лицензия сохраняются; подробности приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) и [LEGAL.md](LEGAL.md).
-- ARMY загружает runtime из указанного официального источника и проверяет опубликованную контрольную сумму.
+- Сторонние компоненты сохраняют собственное авторство и лицензии; обязательные сведения приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) и [LEGAL.md](LEGAL.md).
+- ARMY проверяет целостность загружаемых компонентов по опубликованным контрольным суммам.
 - Доступность графических функций, запуск и производительность зависят от версии игровых файлов, runtime, драйверов и оборудования.
 
 ## Notes
 
 - ARMY is an independent experimental project, not an official PC port of GTA VI.
-- Vodka Continued is a third-party compatibility runtime. Its authorship, name, and license remain with their respective owners; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md) for details.
-- ARMY downloads the runtime from the specified official source and verifies its published checksum.
+- Third-party components retain their own authorship and licenses; required notices are preserved in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LEGAL.md](LEGAL.md).
+- ARMY verifies downloaded components against their published checksums.
 - Graphics feature availability, launch success, and performance depend on the game-file version, runtime, drivers, and hardware.
 
 ## Статус проекта
