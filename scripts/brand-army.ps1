@@ -863,8 +863,11 @@ const profiles = [
     cardBudgetMb: 8192, streamBudgetMb: 4096,
     overrides: detailedGraphics('medium', {
       // Keep the 8 GB tier's costly GPU passes conservative while retaining medium base detail.
+      directional_shadow_quality: 'low', lighting_quality: 'low',
       global_illumination_quality: 'low', local_shadow_quality: 'low', mirror_quality: 'low',
-      particle_quality: 'low', reflection_quality: 'low', volumetrics_quality: 'low',
+      particle_quality: 'low', reflection_quality: 'low', subsurface_scatter_quality: 'low',
+      tessellation: 'low', decal_quality: 'low', pom_quality: 'low', shadow_grass_shadows: 'low',
+      volumetrics_quality: 'low',
       water_quality: 'low', bvh_quality: 'low', deepsurface_quality: 'low',
       water_reflection_res_x: '512', water_reflection_res_y: '256', water_reflection_ssr: 'off',
       volumetrics_lighting_quality: 'low', water_lighting_quality: 'low',
