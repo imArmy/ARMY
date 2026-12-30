@@ -964,6 +964,11 @@ $ruAdditions = @'
   "6 GB hard VRAM target with reduced texture residency, streaming pressure and object detail.": "Жёсткая цель 6 ГБ видеопамяти со сниженным объёмом текстур, нагрузкой потоковой загрузки и детализацией объектов.",
   "8 GB hard VRAM target. Balanced performance settings aim to reduce spikes; actual FPS depends on the full PC and game scene.": "Жёсткая цель 8 ГБ видеопамяти. Сбалансированные настройки снижают скачки нагрузки; реальный FPS зависит от всего ПК и игровой сцены.",
   "12 GB target with higher texture detail and larger streaming budgets.": "Цель 12 ГБ с повышенной детализацией текстур и увеличенными бюджетами потоковой загрузки.",
+  "Recommended for GPUs with 4 GB VRAM": "Рекомендуется для видеокарт с 4 ГБ видеопамяти",
+  "Recommended for GPUs with 6 GB VRAM": "Рекомендуется для видеокарт с 6 ГБ видеопамяти",
+  "Recommended for GPUs with 8–10 GB VRAM": "Рекомендуется для видеокарт с 8–10 ГБ видеопамяти",
+  "Recommended for GPUs with 12 GB or more VRAM": "Рекомендуется для видеокарт с 12 ГБ видеопамяти и выше",
+  "Conservative graphics tier recommended for this CPU": "Для этого процессора рекомендуется более щадящий профиль графики",
 '@
 $ru = $ru.Replace('  "Simple": "Простая",', $ruAdditions + '  "Simple": "Простая",')
 Set-Content -LiteralPath $ruPath -Value $ru -Encoding UTF8
