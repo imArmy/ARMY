@@ -569,8 +569,17 @@ Replace-RequiredText $linuxHardware '        logical_cores: std::thread::availab
         logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
         ram_bytes: None,
 '@
-Replace-RequiredText $linuxHardware '    let mut inventory = describe(&mut hardware, root, "");' @'
-    let mut inventory = describe(&mut hardware, root, "");
+Replace-RequiredText $linuxHardware 'fn describe(hardware: &mut Hardware, root: &Path, nvidia: &str) -> Inventory {' @'
+fn total_memory_bytes(meminfo: &str) -> Option<u64> {
+    let kib = meminfo.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if key.trim() != "MemTotal" { return None; }
+        value.split_whitespace().next()?.parse::<u64>().ok()
+    })?;
+    (kib > 0).then(|| kib.checked_mul(1024)).flatten()
+}
+
+fn describe(hardware: &mut Hardware, root: &Path, nvidia: &str) -> Inventory {
     hardware.ram_bytes = fs::read_to_string(root.join("proc/meminfo"))
         .ok()
         .and_then(|text| total_memory_bytes(&text));
