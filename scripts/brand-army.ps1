@@ -560,6 +560,29 @@ $graphicsText = $graphicsText.Replace("hint: 'Low-memory profile: prioritize fra
 $graphicsText = $graphicsText.Replace("hint: '30 FPS target profile for 8 GB GPUs: DLSS/FSR Performance, reduced texture pressure and crowd load.'", "hint: 'Balanced image quality and memory use for 8 GB graphics cards.'")
 Set-Content -LiteralPath $graphicsPath -Value $graphicsText -Encoding UTF8
 
+# Fail the package build if any tier stops applying real runtime budgets or
+# its graphics controls. These are allocator targets, not a physical VRAM cap.
+$requiredProfileTokens = @(
+    "id: 'vram-4'", "cardBudgetMb: 4096", "streamBudgetMb: 3072",
+    "id: 'vram-6'", "cardBudgetMb: 6144", "streamBudgetMb: 4096",
+    "id: 'vram-8'", "cardBudgetMb: 8192", "streamBudgetMb: 5120",
+    "id: 'vram-12'", "cardBudgetMb: 12288", "streamBudgetMb: 6144",
+    "texture_detail: profile.texture", "draw_scale: profile.draw",
+    "lod_scale: profile.lod", "crowd_density: profile.density",
+    "traffic_density: profile.density", "launch: { cardBudget: cardBudgetMb, streamBudget: streamBudgetMb }"
+)
+foreach ($token in $requiredProfileTokens) {
+    if (-not $graphicsText.Contains($token)) {
+        throw "ARMY VRAM profile validation failed; missing runtime control: $token"
+    }
+}
+foreach ($tier in @('low', 'medium', 'high')) {
+    if (-not $graphicsText.Contains("texture_quality: '$tier'")) {
+        throw "ARMY VRAM profile validation failed; missing $tier texture tier."
+    }
+}
+Write-Host 'Validated all four ARMY VRAM tiers: memory budgets, texture quality, draw distance, LOD and density.'
+
 
 $platformMetadataPath = Join-Path $root 'launcher\src-tauri\src\platform\mod.rs'
 $platformMetadata = Get-Content -LiteralPath $platformMetadataPath -Raw -Encoding UTF8
@@ -723,28 +746,28 @@ const profiles = [
       vehicle_max_texture_quality: 'low', weapon_max_texture_quality: 'low', hair_gpu_memory_budget: 'low',
       decoration_resolution_shift: '2', vehicle_hd_count: '0', reflection_quality: 'low', volumetrics_quality: 'low',
       global_illumination_quality: 'low', water_quality: 'low' },
-    hint: '4 GB hard VRAM target. The runtime trims GPU caches, moves eligible resources to system memory and lowers streamed texture budgets.' },
+    hint: '4 GB runtime budget target. Uses low textures, reduced LOD and lighter streaming to limit memory pressure; Windows and the driver still use VRAM.' },
   { id: 'vram-6', label: '6 GB VRAM', mode: 'performance', draw: '60%', lod: '0.75', density: '50%', texture: '1 level down',
     cardBudgetMb: 6144, streamBudgetMb: 4096,
     overrides: { texture_quality: 'medium', texture_streaming_quality: 'medium', ped_max_texture_quality: 'medium', ped_prop_max_texture_quality: 'medium',
       vehicle_max_texture_quality: 'medium', weapon_max_texture_quality: 'medium', hair_gpu_memory_budget: 'medium',
       decoration_resolution_shift: '1', vehicle_hd_count: '1', reflection_quality: 'medium', volumetrics_quality: 'medium',
       global_illumination_quality: 'medium', water_quality: 'medium' },
-    hint: '6 GB hard VRAM target with reduced texture residency, streaming pressure and object detail.' },
+    hint: '6 GB runtime budget target with reduced texture residency, streaming pressure and object detail; not a physical VRAM cap.' },
   { id: 'vram-8', label: '8 GB VRAM', mode: 'performance', draw: '70%', lod: '0.75', density: '50%', texture: '1 level down',
     cardBudgetMb: 8192, streamBudgetMb: 5120,
     overrides: { texture_quality: 'medium', texture_streaming_quality: 'medium', ped_max_texture_quality: 'medium', ped_prop_max_texture_quality: 'medium',
       vehicle_max_texture_quality: 'medium', weapon_max_texture_quality: 'medium', hair_gpu_memory_budget: 'medium',
       decoration_resolution_shift: '1', vehicle_hd_count: '1', reflection_quality: 'medium', volumetrics_quality: 'medium',
       global_illumination_quality: 'medium', water_quality: 'medium' },
-    hint: '8 GB hard VRAM target. Balanced performance settings aim to reduce spikes; actual FPS depends on the full PC and game scene.' },
+    hint: '8 GB runtime budget target. Balanced settings aim to reduce spikes; actual FPS depends on the full PC and game scene.' },
   { id: 'vram-12', label: '12+ GB VRAM', mode: 'quality', draw: '100%', lod: '1', density: '75%', texture: 'full',
     cardBudgetMb: 12288, streamBudgetMb: 6144,
     overrides: { texture_quality: 'high', texture_streaming_quality: 'high', ped_max_texture_quality: 'high', ped_prop_max_texture_quality: 'high',
       vehicle_max_texture_quality: 'high', weapon_max_texture_quality: 'high', hair_gpu_memory_budget: 'high',
       decoration_resolution_shift: '0', vehicle_hd_count: '2', reflection_quality: 'high', volumetrics_quality: 'high',
       global_illumination_quality: 'high', water_quality: 'high' },
-    hint: '12 GB target with higher texture detail and larger streaming budgets.' },
+    hint: '12 GB runtime budget target with higher texture detail and larger streaming budgets; extra VRAM remains available to Windows and other applications.' },
 ]
 '@
 $profileStart = $graphics.IndexOf('const profiles = [')
