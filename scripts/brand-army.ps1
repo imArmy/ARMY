@@ -413,6 +413,21 @@ Set-Content -LiteralPath $indexPath -Value $index -Encoding UTF8
 # the separate live VRAM estimator still checks the complete configuration.
 $graphicsPath = Join-Path $root 'launcher\src\graphics-presets.ts'
 $graphics = Get-Content -LiteralPath $graphicsPath -Raw -Encoding UTF8
+# Fail the build if an ARMY graphics profile references a setting the pinned
+# game schema does not expose. Unknown keys would otherwise be rejected at save time.
+$titleSettingsPath = Join-Path $root 'crates\\larp-game\\src\\settings.rs'
+$titleSettings = Get-Content -LiteralPath $titleSettingsPath -Raw -Encoding UTF8
+$profileSettingKeys = [regex]::Matches($armyProfiles, "(?m)^[ \\t]{2}([a-z][a-z0-9_]+): quality,|^[ \\t]{6}([a-z][a-z0-9_]+): '[^']+'")
+$missingProfileKeys = @(
+    foreach ($match in $profileSettingKeys) {
+        $key = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+        if (-not $titleSettings.Contains('"' + $key + '"')) { $key }
+    }
+) | Sort-Object -Unique
+if ($missingProfileKeys.Count -gt 0) {
+    throw "ARMY graphics profiles contain unsupported game settings: $($missingProfileKeys -join ', ')"
+}
+
 $profileStart = $graphics.IndexOf('const profiles = [')
 $profileMarker = $graphics.IndexOf('// Detail overrides adapted', $profileStart)
 $profileEnd = $graphics.LastIndexOf(']', $profileMarker)
