@@ -718,7 +718,7 @@ Set-Content -LiteralPath $overlayTextPath -Value $overlayText -Encoding UTF8
 # ARMY memory tuning: give 16–23 GiB systems a modestly larger decoded
 # DirectStorage working set. The cache is sharded and is released on pressure;
 # keep the 24+ GiB tiers unchanged and retain the runtime's pressure eviction.
-$inflateCachePath = Join-Path $root 'crates\\larp-hle\\src\\modules\\dstorage\\inflate_cache.rs'
+$inflateCachePath = Join-Path $root 'crates\larp-hle\src\modules\dstorage\inflate_cache.rs'
 $inflateCache = Get-Content -LiteralPath $inflateCachePath -Raw -Encoding UTF8
 $oldInflateBudget = '        Some(15..) => 192,'
 $newInflateBudget = '        Some(15..) => 256,'
