@@ -901,9 +901,9 @@ const profiles = [
 '@
 # Fail the build if an ARMY graphics profile references a setting the pinned
 # game schema does not expose. Unknown keys would otherwise be rejected at save time.
-$titleSettingsPath = Join-Path $root 'crates\\larp-game\\src\\settings.rs'
+$titleSettingsPath = Join-Path $root 'crates/larp-game/src/settings.rs'
 $titleSettings = Get-Content -LiteralPath $titleSettingsPath -Raw -Encoding UTF8
-$profileSettingKeys = [regex]::Matches($armyProfiles, "(?m)^[ \\t]{2}([a-z][a-z0-9_]+): quality,|^[ \\t]{6}([a-z][a-z0-9_]+): '[^']+'")
+$profileSettingKeys = [regex]::Matches($armyProfiles, "(?m)^[ ]{2}([a-z][a-z0-9_]+): quality,|^[ ]{6}([a-z][a-z0-9_]+): '[^']+'")
 $missingProfileKeys = @(
     foreach ($match in $profileSettingKeys) {
         $key = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
