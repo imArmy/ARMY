@@ -754,7 +754,7 @@ $environmentAnchor = '    child.env("LARP_LOG", "info").env("NO_COLOR", "1");'
 $environmentPatch = @'
     child.env("LARP_LOG", "info").env("NO_COLOR", "1");
     if kind == Kind::Play {
-        child.env("LARP_HITCH_MS", "16");
+        child.env("LARP_HITCH_MS", "33");
         child.env("LARP_LOG_HITCH_DETAIL", "1");
     }
 '@
