@@ -883,6 +883,37 @@ export function matchesPreset({ launch, settings }: GraphicsPreset): boolean {
 '@
 $graphics = $graphics.Substring(0, $matchesStart) + $newMatches + $graphics.Substring($matchesEnd)
 
+# The upstream recommendation still points at the removed generic "performance"
+# tier. Keep it aligned with the actual ARMY VRAM profile IDs and thresholds.
+$recommendStart = $graphics.IndexOf('export function recommendedTier()')
+$recommendEnd = $graphics.IndexOf('export function applyPreset(', $recommendStart)
+if ($recommendStart -lt 0 -or $recommendEnd -lt $recommendStart) { throw 'Could not locate graphics tier recommendation functions.' }
+$newRecommendation = @'
+export function recommendedTier(): { id: string, why: string } | undefined {
+  const bytes = state.hardware?.vramBytes
+  const threads = state.hardware?.logicalCores
+  if (bytes != null && bytes > 0) {
+    const gib = bytes / 2 ** 30
+    if (gib < 5) return { id: 'vram-4', why: 'Recommended for GPUs with 4 GB VRAM' }
+    if (gib < 7) return { id: 'vram-6', why: 'Recommended for GPUs with 6 GB VRAM' }
+    if (gib < 11.5) return { id: 'vram-8', why: 'Recommended for GPUs with 8–10 GB VRAM' }
+    return { id: 'vram-12', why: 'Recommended for GPUs with 12 GB or more VRAM' }
+  }
+  if (threads != null && threads > 0 && threads <= 12) {
+    return { id: 'vram-8', why: 'Conservative graphics tier recommended for this CPU' }
+  }
+  return undefined
+}
+
+export function needsMoreVram(id: string): boolean {
+  const bytes = state.hardware?.vramBytes
+  return (id === 'ps5-pro' || id === 'vram-12') &&
+    bytes != null && bytes > 0 && bytes < 11.5 * 2 ** 30
+}
+
+'@
+$graphics = $graphics.Substring(0, $recommendStart) + $newRecommendation + $graphics.Substring($recommendEnd)
+
 $customStart = $graphics.IndexOf('export function customPreset(): GraphicsPreset | undefined {')
 $customEnd = $graphics.IndexOf('export function applyWithUndo(', $customStart)
 if ($customStart -lt 0 -or $customEnd -lt $customStart) { throw 'Could not locate custom preset restoration function.' }
