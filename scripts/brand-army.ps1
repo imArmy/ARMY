@@ -866,6 +866,7 @@ const profiles = [
       global_illumination_quality: 'low', local_shadow_quality: 'low', mirror_quality: 'low',
       particle_quality: 'low', reflection_quality: 'low', volumetrics_quality: 'low',
       water_quality: 'low', bvh_quality: 'low', deepsurface_quality: 'low',
+      water_reflection_res_x: '512', water_reflection_res_y: '256', water_reflection_ssr: 'off',
       volumetrics_lighting_quality: 'low', water_lighting_quality: 'low',
       water_simulation_quality: 'low', water_surface_wave_sim_quality: 'low',
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.5',
