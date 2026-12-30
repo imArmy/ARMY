@@ -820,7 +820,7 @@ const profiles = [
   {
     id: 'vram-4', label: '4 GB VRAM', mode: 'ultra performance',
     draw: '40%', lod: '0.5', density: '25%', texture: '2 levels down',
-    cardBudgetMb: 4096, streamBudgetMb: 1536,
+    cardBudgetMb: 4096, streamBudgetMb: 2048,
     overrides: detailedGraphics('low', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.3',
       texture_sharpness: 'soft', anisotropic_filtering: 'on',
@@ -835,12 +835,12 @@ const profiles = [
       depth_of_field: 'off', vignette: 'off', aim_vignette: 'off',
       dark_edges: 'off', heat_haze: 'off',
     }),
-    hint: '4 GB: aggressive low-memory graphics, 30 FPS cap, reduced texture residency, shadows, effects, LOD and crowd/traffic.',
+    hint: '4 GB: aggressive low-memory graphics, 30 FPS cap, with a 2 GB streaming pool to reduce texture starvation.',
   },
   {
     id: 'vram-6', label: '6 GB VRAM', mode: 'performance',
     draw: '55%', lod: '0.75', density: '40%', texture: '2 levels down',
-    cardBudgetMb: 6144, streamBudgetMb: 2560,
+    cardBudgetMb: 6144, streamBudgetMb: 3072,
     overrides: detailedGraphics('low', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.4',
       texture_sharpness: 'soft', anisotropic_filtering: 'on',
@@ -855,12 +855,12 @@ const profiles = [
       depth_of_field: 'off', vignette: 'off', aim_vignette: 'off',
       dark_edges: 'off', heat_haze: 'off',
     }),
-    hint: '6 GB: low/medium mix with restrained shadows, reflections and texture streaming; 30 FPS cap.',
+    hint: '6 GB: low/medium mix with a 3 GB streaming pool, restrained shadows and reflections; 30 FPS cap.',
   },
   {
     id: 'vram-8', label: '8 GB VRAM', mode: 'performance',
     draw: '70%', lod: '0.75', density: '50%', texture: '1 level down',
-    cardBudgetMb: 8192, streamBudgetMb: 3584,
+    cardBudgetMb: 8192, streamBudgetMb: 4096,
     overrides: detailedGraphics('medium', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.5',
       texture_sharpness: 'sharp', anisotropic_filtering: 'on',
@@ -875,7 +875,7 @@ const profiles = [
       depth_of_field: 'on', vignette: 'on', aim_vignette: 'on',
       dark_edges: 'on', heat_haze: 'off',
     }),
-    hint: '8 GB: balanced medium detail with controlled texture residency and a 30 FPS cap; validate on real GPUs.',
+    hint: '8 GB: medium detail with a 4 GB streaming pool and a 30 FPS cap; validate on real GPUs.',
   },
   {
     id: 'vram-12', label: '12+ GB VRAM', mode: 'quality',
