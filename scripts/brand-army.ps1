@@ -275,6 +275,36 @@ if (-not $main.Contains($oldLanguageInit)) { throw 'Could not locate launcher la
 $main = $main.Replace($oldLanguageInit, $newLanguageInit.Trim())
 Set-Content -LiteralPath $mainPath -Value $main -Encoding UTF8
 
+# Apply the recommended ARMY graphics tier once on a clean graphics setup.
+# Explicit saved graphics overrides and custom budgets are always preserved.
+$main = Get-Content -LiteralPath $mainPath -Raw -Encoding UTF8
+$oldGraphicsImport = "import { applyConsoleProfile, applyPreset, smartFrameGeneration } from './graphics-presets'"
+$newGraphicsImport = "import { applyConsoleProfile, applyGraphicsPreset, applyPreset, graphicsPresets, recommendedTier, smartFrameGeneration } from './graphics-presets'"
+if (-not $main.Contains($oldGraphicsImport)) { throw 'Could not locate graphics preset imports for safe auto-apply patch.' }
+$main = $main.Replace($oldGraphicsImport, $newGraphicsImport)
+$autoApplyAnchor = "  const hardware = detectHardware().catch(error => setNotice(error, true))"
+$autoApplyCode = @'
+  const hardware = detectHardware().catch(error => setNotice(error, true))
+  // Only initialize graphics automatically when the player has no saved
+  // graphics overrides or custom runtime budgets. Never overwrite their choices.
+  void Promise.all([settings, hardware]).then(() => {
+    if (!state.settingsLoaded || state.hardwarePending || !state.hardware || !state.config.paths.dataDir) return
+    const keys = Object.keys(graphicsPresets()[0]?.settings ?? {})
+    const hasSavedGraphics = keys.some(key => {
+      const value = state.values[key]
+      return value != null && value !== 'default'
+    })
+    const hasCustomBudgets = state.config.launch.cardBudget != null || state.config.launch.streamBudget != null
+    if (!hasSavedGraphics && !hasCustomBudgets) {
+      const recommended = recommendedTier()
+      if (recommended) applyGraphicsPreset(recommended.id)
+    }
+  }).catch(error => setNotice(error, true))
+'@
+if ([regex]::Matches($main, [regex]::Escape($autoApplyAnchor)).Count -ne 1) { throw 'Could not uniquely locate hardware detection startup hook.' }
+$main = $main.Replace($autoApplyAnchor, $autoApplyCode.TrimEnd())
+Set-Content -LiteralPath $mainPath -Value $main -Encoding UTF8
+
 # Four supported presets reuse the runtime's existing preset IDs, so switching
 # themes changes only presentation and cannot invalidate saved runtime settings.
 $palettePath = Join-Path $root 'launcher\src\palette.ts'
