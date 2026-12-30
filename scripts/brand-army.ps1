@@ -715,6 +715,19 @@ if (-not $overlayText.Contains('include_bytes!("../assets/NotoSans-Regular.ttf")
 }
 Set-Content -LiteralPath $overlayTextPath -Value $overlayText -Encoding UTF8
 
+# ARMY memory tuning: give 16–23 GiB systems a modestly larger decoded
+# DirectStorage working set. The cache is sharded and is released on pressure;
+# keep the 24+ GiB tiers unchanged and retain the runtime's pressure eviction.
+$inflateCachePath = Join-Path $root 'crates\\larp-hle\\src\\modules\\dstorage\\inflate_cache.rs'
+$inflateCache = Get-Content -LiteralPath $inflateCachePath -Raw -Encoding UTF8
+$oldInflateBudget = '        Some(15..) => 192,'
+$newInflateBudget = '        Some(15..) => 256,'
+if ([regex]::Matches($inflateCache, [regex]::Escape($oldInflateBudget)).Count -ne 1) {
+    throw 'Could not uniquely locate the 16 GiB DirectStorage decoded-cache budget.'
+}
+$inflateCache = $inflateCache.Replace($oldInflateBudget, $newInflateBudget)
+Set-Content -LiteralPath $inflateCachePath -Value $inflateCache -Encoding UTF8
+
 # Each visible VRAM tier now sets the runtime's actual --card-budget and
 # --stream-budget arguments, plus real game texture/LOD/density controls.
 $armyProfiles = @'
