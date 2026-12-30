@@ -764,13 +764,13 @@ if ([regex]::Matches($environment, [regex]::Escape($environmentAnchor)).Count -n
 $environment = $environment.Replace($environmentAnchor, $environmentPatch.TrimEnd())
 Set-Content -LiteralPath $environmentPath -Value $environment -Encoding UTF8
 
-# ARMY memory tuning: give 16–23 GiB systems a modestly larger decoded
-# DirectStorage working set. The cache is sharded and is released on pressure;
-# keep the 24+ GiB tiers unchanged and retain the runtime's pressure eviction.
+# Keep the upstream 192 MiB decoded DirectStorage working set on 16–23 GiB
+# systems. On 16 GiB machines, spare RAM is valuable for the game and Windows;
+# the cache already releases decoded blocks when memory pressure is signalled.
 $inflateCachePath = Join-Path $root 'crates\larp-hle\src\modules\dstorage\inflate_cache.rs'
 $inflateCache = Get-Content -LiteralPath $inflateCachePath -Raw -Encoding UTF8
 $oldInflateBudget = '        Some(15..) => 192,'
-$newInflateBudget = '        Some(15..) => 256,'
+$newInflateBudget = '        Some(15..) => 192,'
 if ([regex]::Matches($inflateCache, [regex]::Escape($oldInflateBudget)).Count -ne 1) {
     throw 'Could not uniquely locate the 16 GiB DirectStorage decoded-cache budget.'
 }
@@ -820,7 +820,7 @@ const profiles = [
   {
     id: 'vram-4', label: '4 GB VRAM', mode: 'ultra performance',
     draw: '40%', lod: '0.5', density: '25%', texture: '2 levels down',
-    cardBudgetMb: 4096, streamBudgetMb: 3072,
+    cardBudgetMb: 4096, streamBudgetMb: 1536,
     overrides: detailedGraphics('low', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.3',
       texture_sharpness: 'soft', anisotropic_filtering: 'on',
@@ -840,7 +840,7 @@ const profiles = [
   {
     id: 'vram-6', label: '6 GB VRAM', mode: 'performance',
     draw: '55%', lod: '0.75', density: '40%', texture: '2 levels down',
-    cardBudgetMb: 6144, streamBudgetMb: 4096,
+    cardBudgetMb: 6144, streamBudgetMb: 2560,
     overrides: detailedGraphics('low', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.4',
       texture_sharpness: 'soft', anisotropic_filtering: 'on',
@@ -860,7 +860,7 @@ const profiles = [
   {
     id: 'vram-8', label: '8 GB VRAM', mode: 'performance',
     draw: '70%', lod: '0.75', density: '50%', texture: '1 level down',
-    cardBudgetMb: 8192, streamBudgetMb: 5120,
+    cardBudgetMb: 8192, streamBudgetMb: 3584,
     overrides: detailedGraphics('medium', {
       frame_rate: '30', frame_pacing: 'on', upscaler_sharpening: '0.5',
       texture_sharpness: 'sharp', anisotropic_filtering: 'on',
