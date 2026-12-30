@@ -560,35 +560,7 @@ $graphicsText = $graphicsText.Replace("hint: 'Low-memory profile: prioritize fra
 $graphicsText = $graphicsText.Replace("hint: '30 FPS target profile for 8 GB GPUs: DLSS/FSR Performance, reduced texture pressure and crowd load.'", "hint: 'Balanced image quality and memory use for 8 GB graphics cards.'")
 Set-Content -LiteralPath $graphicsPath -Value $graphicsText -Encoding UTF8
 
-# Fail the package build if any tier stops applying real runtime budgets or
-# its graphics controls. These are allocator targets, not a physical VRAM cap.
-$requiredProfileTokens = @(
-    "id: 'vram-4'", "cardBudgetMb: 4096", "streamBudgetMb: 3072",
-    "id: 'vram-6'", "cardBudgetMb: 6144", "streamBudgetMb: 4096",
-    "id: 'vram-8'", "cardBudgetMb: 8192", "streamBudgetMb: 5120",
-    "id: 'vram-12'", "cardBudgetMb: 12288", "streamBudgetMb: 6144",
-    "texture_detail: profile.texture", "draw_scale: profile.draw",
-    "lod_scale: profile.lod", "crowd_density: profile.density",
-    "traffic_density: profile.density", "launch: { cardBudget: cardBudgetMb, streamBudget: streamBudgetMb }",
-    "const detailedGraphics = (quality: string, extra: Values): Values",
-    "directional_shadow_quality: quality", "global_illumination_quality: quality",
-    "texture_streaming_quality: quality", "ped_max_texture_quality: quality",
-    "vehicle_max_texture_quality: quality", "volumetrics_quality: quality",
-    "frame_rate: '30'", "frame_pacing: 'on'", "anisotropic_filtering: 'on'",
-    "decoration_resolution_shift:", "vehicle_hd_count:", "small_cull_threshold:",
-    "depth_of_field:", "heat_haze:"
-)
-foreach ($token in $requiredProfileTokens) {
-    if (-not $graphics.Contains($token)) {
-        throw "ARMY VRAM profile validation failed; missing runtime control: $token"
-    }
-}
-foreach ($tier in @('low', 'medium', 'high')) {
-    if (-not $graphics.Contains("detailedGraphics('$tier'")) {
-        throw "ARMY VRAM profile validation failed; missing $tier advanced graphics tier."
-    }
-}
-Write-Host 'Validated all four ARMY VRAM tiers: memory budgets, texture quality, draw distance, LOD and density.'
+# Advanced profile validation is performed after the generated profile source is injected.
 
 
 $platformMetadataPath = Join-Path $root 'launcher\src-tauri\src\platform\mod.rs'
