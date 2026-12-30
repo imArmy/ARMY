@@ -94,6 +94,10 @@ jobs:
       - name: Apply ARMY branding
         shell: pwsh
         run: ./scripts/brand-army.ps1
+      - name: Test ARMY overlay fonts and Russian glyph coverage
+        working-directory: vendor/vodka-continued
+        shell: pwsh
+        run: cargo test --profile diag -p larp-overlay russian_cyrillic_glyphs_are_embedded_and_measurable -- --exact --nocapture
       - name: Build complete runtime, launcher, native renderer and portable package
         working-directory: vendor/vodka-continued
         shell: pwsh
