@@ -860,6 +860,28 @@ if ([regex]::Matches($environment, [regex]::Escape($environmentAnchor)).Count -n
 $environment = $environment.Replace($environmentAnchor, $environmentPatch.TrimEnd())
 Set-Content -LiteralPath $environmentPath -Value $environment -Encoding UTF8
 
+# Report actual streamed-memory allocation refusals in Release logs, but only
+# when the cumulative count changes. This makes texture starvation diagnosable
+# without per-frame log spam or changing allocator policy.
+$pagerSource = Join-Path $root 'crates\larp-gpu\src\pager.rs'
+Replace-RequiredText $pagerSource '    let (textures, texture_bytes, texture_pages) = crate::texevents::placed_in(base as u64, size as u64);
+    tracing::debug!(' @'
+    let (textures, texture_bytes, texture_pages) = crate::texevents::placed_in(base as u64, size as u64);
+    static REPORTED_REFUSALS: AtomicU64 = AtomicU64::new(0);
+    let refused_budget = REFUSED_FOR_BUDGET.load(Relaxed);
+    let refused_space = REFUSED_FOR_SPACE.load(Relaxed);
+    let refusals = refused_budget.saturating_add(refused_space);
+    let previously_reported = REPORTED_REFUSALS.swap(refusals, Relaxed);
+    if refusals > previously_reported {
+        tracing::warn!(
+            "streamed memory allocation refusals since launch: budget {refused_budget}, arena space {refused_space}; pool use {:.1} MB / {:.1} MB",
+            mb(used),
+            mb(budget),
+        );
+    }
+    tracing::debug!(
+'@
+
 # Keep the upstream 192 MiB decoded DirectStorage working set on 16–23 GiB
 # systems. On 16 GiB machines, spare RAM is valuable for the game and Windows;
 # the cache already releases decoded blocks when memory pressure is signalled.
