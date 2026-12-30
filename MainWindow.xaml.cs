@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private static readonly HttpClient RuntimeHttp = new() { Timeout = TimeSpan.FromMinutes(15) };
     private System.Windows.Threading.DispatcherTimer? _gameWatchTimer;
     private string? _launchedGameProcessName;
+    private int? _runtimeProcessId;
     private bool _gameWasDetected;
     private bool _changingTheme;
     private readonly HashSet<int> _trackedGameProcessIds = new();
@@ -771,10 +772,12 @@ public partial class MainWindow : Window
             using var runtimeProcess = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Среда запуска не создала процесс.");
             _launchedGameProcessName = Path.GetFileNameWithoutExtension(gameExe);
+            _runtimeProcessId = runtimeProcess.Id;
             _trackedGameProcessIds.Clear();
+            _trackedGameProcessIds.Add(runtimeProcess.Id);
             _gameWasDetected = false;
-            ExitGameButton.IsEnabled = false;
-            GameSessionStatusText.Text = "Ожидаем запуск игрового процесса…";
+            ExitGameButton.IsEnabled = true;
+            GameSessionStatusText.Text = "Среда запуска активна · ожидаем игровой процесс…";
             StartGameWatch();
             WindowState = WindowState.Minimized;
             GameStatusText.Text = "Игра запускается. ARMY свёрнут; открой его через панель задач для управления сессией. Профиль: " + _consoleProfile.ToUpperInvariant() + ".";
@@ -796,30 +799,69 @@ public partial class MainWindow : Window
         _gameWatchTimer?.Stop();
         _gameWatchTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(2)
+            Interval = TimeSpan.FromSeconds(1)
         };
         _gameWatchTimer.Tick += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
-            var processes = Process.GetProcessesByName(_launchedGameProcessName);
+
+            // Keep the runtime PID and discover its child process tree. Some
+            // launchers hand the game off to a child process and then exit.
             try
             {
-                foreach (var process in processes)
+                var parentByProcessId = new Dictionary<int, int>();
+                using (var searcher = new ManagementObjectSearcher(
+                    "SELECT ProcessId, ParentProcessId FROM Win32_Process"))
+                using (var results = searcher.Get())
                 {
-                    using (process)
+                    foreach (ManagementObject item in results)
                     {
                         try
                         {
-                            if (!process.HasExited) _trackedGameProcessIds.Add(process.Id);
+                            var pid = Convert.ToInt32(item["ProcessId"]);
+                            var parent = Convert.ToInt32(item["ParentProcessId"]);
+                            parentByProcessId[pid] = parent;
                         }
-                        catch (InvalidOperationException) { }
+                        catch { }
                     }
                 }
+
+                var known = new HashSet<int>(_trackedGameProcessIds);
+                if (_runtimeProcessId is int rootPid) known.Add(rootPid);
+                var changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    foreach (var pair in parentByProcessId)
+                    {
+                        if (known.Contains(pair.Value) && known.Add(pair.Key))
+                            changed = true;
+                    }
+                }
+                foreach (var pid in known) _trackedGameProcessIds.Add(pid);
             }
-            finally
+            catch (Exception ex)
             {
-                // Every Process handle is disposed above, including processes that exit during enumeration.
+                WriteLog("Could not inspect runtime process tree: " + ex.Message);
             }
+
+            var gameFound = false;
+            foreach (var process in Process.GetProcessesByName(_launchedGameProcessName))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (!process.HasExited)
+                        {
+                            _trackedGameProcessIds.Add(process.Id);
+                            gameFound = true;
+                        }
+                    }
+                    catch (InvalidOperationException) { }
+                }
+            }
+            if (gameFound) _gameWasDetected = true;
 
             foreach (var processId in _trackedGameProcessIds.ToArray())
             {
@@ -830,45 +872,55 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException) { _trackedGameProcessIds.Remove(processId); }
                 catch (InvalidOperationException) { _trackedGameProcessIds.Remove(processId); }
-                catch (Exception ex)
-                {
-                    WriteLog("Could not inspect tracked game process " + processId + ": " + ex.Message);
-                    _trackedGameProcessIds.Remove(processId);
-                }
+                catch (System.ComponentModel.Win32Exception) { _trackedGameProcessIds.Remove(processId); }
             }
 
             if (_trackedGameProcessIds.Count > 0)
             {
-                _gameWasDetected = true;
                 ExitGameButton.IsEnabled = true;
-                GameSessionStatusText.Text = "Игра запущена · " + _launchedGameProcessName;
+                GameSessionStatusText.Text = _gameWasDetected
+                    ? "Игра запущена · " + _launchedGameProcessName
+                    : "Среда запуска активна · ожидаем игровой процесс…";
                 return;
             }
+
+            _gameWatchTimer?.Stop();
+            _launchedGameProcessName = null;
+            _runtimeProcessId = null;
+            _trackedGameProcessIds.Clear();
+            ExitGameButton.IsEnabled = false;
             if (_gameWasDetected)
             {
-                _gameWatchTimer?.Stop();
-                _launchedGameProcessName = null;
-                _trackedGameProcessIds.Clear();
-                ExitGameButton.IsEnabled = false;
                 GameSessionStatusText.Text = "Игровая сессия завершена.";
                 GameStatusText.Text = "Игра закрыта. ARMY готов к следующему запуску.";
-                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-                Activate();
             }
             else
             {
-                GameSessionStatusText.Text = "Ожидаем появления процесса игры…";
+                GameSessionStatusText.Text = "Процесс запуска завершился до появления игры.";
+                GameStatusText.Text = "Игра не запустилась или игровой процесс сразу завершился.";
             }
+            _gameWasDetected = false;
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Show();
+            Activate();
         };
         _gameWatchTimer.Start();
     }
 
     private void ExitGame_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_launchedGameProcessName)) return;
-        var answer = MessageBox.Show("Завершить игровой процесс? Несохранённый прогресс может быть потерян.",
-            "ARMY · Завершение игры", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (_trackedGameProcessIds.Count == 0)
+        {
+            ExitGameButton.IsEnabled = false;
+            GameSessionStatusText.Text = "Активная игровая сессия не найдена.";
+            return;
+        }
+
+        var answer = MessageBox.Show(
+            "Закрыть игру и связанные с ней процессы? Несохранённый прогресс может быть потерян.",
+            "ARMY · Закрыть игру", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
+
         var stopped = 0;
         foreach (var processId in _trackedGameProcessIds.ToArray())
         {
@@ -877,15 +929,26 @@ public partial class MainWindow : Window
                 using var process = Process.GetProcessById(processId);
                 if (!process.HasExited)
                 {
-                    process.Kill(true);
+                    process.Kill(entireProcessTree: true);
                     stopped++;
                 }
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
-            catch (Exception ex) { WriteLog("Could not stop tracked game process " + processId + ": " + ex.Message); }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                WriteLog("Could not close process " + processId + ": " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                WriteLog("Could not close tracked process " + processId + ": " + ex.Message);
+            }
         }
-        GameSessionStatusText.Text = stopped > 0 ? "Команда завершения отправлена обнаруженному процессу игры." : "Обнаруженный игровой процесс уже завершён.";
+
+        GameSessionStatusText.Text = stopped > 0
+            ? "Отправлена команда закрытия игры. Проверяем завершение процессов…"
+            : "Процессы уже завершаются.";
+        ExitGameButton.IsEnabled = false;
         _gameWatchTimer?.Start();
     }
 
@@ -1269,6 +1332,21 @@ public partial class MainWindow : Window
         HomeView.Visibility = view == "home" ? Visibility.Visible : Visibility.Collapsed;
         SavesView.Visibility = view == "saves" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        // Keep the sidebar highlight synchronized with the visible page.
+        SetNavigationSelection(HomeNavButton, view == "home");
+        SetNavigationSelection(SavesNavButton, view == "saves");
+        SetNavigationSelection(SettingsNavButton, view == "settings");
+    }
+
+    private void SetNavigationSelection(Button button, bool selected)
+    {
+        button.Background = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentSoft")
+            : System.Windows.Media.Brushes.Transparent;
+        button.BorderBrush = selected
+            ? (System.Windows.Media.Brush)FindResource("AccentBorder")
+            : System.Windows.Media.Brushes.Transparent;
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowView("home");
     private void Saves_Click(object sender, RoutedEventArgs e) => ShowView("saves");
