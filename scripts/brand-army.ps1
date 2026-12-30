@@ -982,17 +982,43 @@ $newRecommendation = @'
 export function recommendedTier(): { id: string, why: string } | undefined {
   const bytes = state.hardware?.vramBytes
   const threads = state.hardware?.logicalCores
+  let tier: 'vram-4' | 'vram-6' | 'vram-8' | 'vram-12' | undefined
+  let reason = ''
+
   if (bytes != null && bytes > 0) {
     const gib = bytes / 2 ** 30
-    if (gib < 5) return { id: 'vram-4', why: 'Recommended for GPUs with 4 GB VRAM' }
-    if (gib < 7) return { id: 'vram-6', why: 'Recommended for GPUs with 6 GB VRAM' }
-    if (gib < 11.5) return { id: 'vram-8', why: 'Recommended for GPUs with 8–10 GB VRAM' }
-    return { id: 'vram-12', why: 'Recommended for GPUs with 12 GB or more VRAM' }
+    if (gib < 5) {
+      tier = 'vram-4'
+      reason = 'Recommended for GPUs with 4 GB VRAM'
+    } else if (gib < 7) {
+      tier = 'vram-6'
+      reason = 'Recommended for GPUs with 6 GB VRAM'
+    } else if (gib < 11.5) {
+      tier = 'vram-8'
+      reason = 'Recommended for GPUs with 8–10 GB VRAM'
+    } else {
+      tier = 'vram-12'
+      reason = 'Recommended for GPUs with 12 GB or more VRAM'
+    }
+  } else if (threads != null && threads > 0) {
+    tier = threads <= 4 ? 'vram-4' : threads <= 8 ? 'vram-6' : 'vram-8'
+    reason = 'Conservative graphics tier recommended because dedicated VRAM data is unavailable'
   }
-  if (threads != null && threads > 0 && threads <= 12) {
-    return { id: 'vram-8', why: 'Conservative graphics tier recommended for this CPU' }
+
+  if (!tier) return undefined
+
+  // Keep the GPU's VRAM class, but cap the automatic preset on low-thread CPUs.
+  // This only affects a clean first-run recommendation; saved/custom settings stay untouched.
+  if (threads != null && threads > 0) {
+    if (threads <= 4 && tier !== 'vram-4') {
+      tier = 'vram-4'
+      reason += ' (capped for a CPU with 4 or fewer logical threads)'
+    } else if (threads <= 8 && (tier === 'vram-8' || tier === 'vram-12')) {
+      tier = 'vram-6'
+      reason += ' (capped for a CPU with 8 or fewer logical threads)'
+    }
   }
-  return undefined
+  return { id: tier, why: reason }
 }
 
 export function needsMoreVram(id: string): boolean {
